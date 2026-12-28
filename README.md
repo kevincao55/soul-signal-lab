@@ -1,45 +1,17 @@
-# 玄学 · K-FATE LAB（2026 非传统双爆款版）
+# 玄学 · 观象神谕（东方干支本命 3D 流光卡）
 
-抛弃传统“选择题 + 二维码海报 + 扣 111”旧套路，全面重构为 2026 年原生级流畅的 C 端双引擎轻应用：
-1. **引擎 A · K线人生大盘（视觉刷屏拉新）**：遵循 A 股红涨绿跌直觉的 60fps 可拖拽交互 K 线，支持「5 秒爆款录屏回放」「好友双人走势叠加 PK（测黄金交叉年）」「无码高级研报晒图卡」。
-2. **引擎 B · AI 毒舌聊天显微镜 + 嘴替反杀（高频复访变现）**：粘贴真实微信/职场对话，激光逐句显微扫描，落印纸质物理检疫单（诚意含金量 / 画饼指数 / 逐句人话翻译），并提供 3 句一键复制的「嘴替反杀回复」。
+回归「真玄学内核 + 艺术品级 3D 流光交互」的 C 端爆款架构：
+- **真干支万年历算法**（[baziEngine.js](file:///Users/kevin/Downloads/玄学/src/utils/baziEngine.js)）：纯前端本地演算，零隐私上传，精准计算真实年/月/日三柱干支、日主十天干、60 甲子纳音、五行能量分布与 2024–2030 流年流转。
+- **活的鎏金粒子星轨引擎**（[CosmicDustCanvas.jsx](file:///Users/kevin/Downloads/玄学/src/components/CosmicDustCanvas.jsx)）：60fps 200 颗金沙粒子 + 旋转浑天星环，长按星核聚能时全屏粒子向指尖漩涡坍缩，临界点触发金色超新星炸裂与五声颂钵和弦。
+- **3D 视差烫金流光本命卡**（[OracleCard3D.jsx](file:///Users/kevin/Downloads/玄学/src/components/OracleCard3D.jsx)）：木/火/土/金/水五套专属艺术馆级卡面，跟随手指/鼠标实时 3D 倾斜折射金属流光，轻触 180° 翻转查看 2024–2030 真实干支流年星轨与 2026 丙午批注。
+- **「谁旺谁 · 谁克谁」真实五行合盘**：支持当场输入 TA 生日或发送 `?b=...` 接力链，精准推演天干五合、五行生克、谁在滋养谁/消耗谁，以及喜用神互补。
 
 ## 在线公网入口（GitHub Pages）
 
-- **K线人生大盘（拉新主入口）**：https://kevincao55.github.io/soul-signal-lab/?v=kline
-- **AI 毒舌聊天显微镜（复访与变现入口）**：https://kevincao55.github.io/soul-signal-lab/?v=forensics
-- **隐藏运营后台（2026 非传统流量作战台 / 双引擎数据漏斗 / DeepSeek API 配置）**：https://kevincao55.github.io/soul-signal-lab/?admin=1
+- **纯净 C 端主入口**：https://kevincao55.github.io/soul-signal-lab/
+- **隐藏运营与 DeepSeek API 后台**：https://kevincao55.github.io/soul-signal-lab/?admin=1
 
-## 目录结构
-
-```text
-玄学/
-├── docs/                                         # 聊天沉淀、战略规划与 2026 增长架构文档
-│   ├── 00-玄学项目历史聊天记录与决策沉淀.md
-│   ├── 01-OPC与小团队AI工作流蓝图.md
-│   ├── 02-双版本整体规划与可行性评估.md
-│   ├── 03-全平台爆款获客与引流线索手册.md
-│   └── 04-2026非传统爆款流量与增长架构.md
-├── src/
-│   ├── App.jsx                                   # 原生级底部悬浮导航 + ?admin=1 运营后台
-│   ├── components/
-│   │   ├── LifeKLine.jsx                         # 引擎 A：K线人生大盘 + 5秒录屏回放 + 双人叠加PK
-│   │   ├── KLineChartCanvas.jsx                  # 60fps Retina-DPI 可拖拽十字线 Canvas K线图
-│   │   ├── ChatForensics.jsx                     # 引擎 B：激光扫描聊天显微镜 + 纸质检疫单 + 嘴替反杀
-│   │   ├── TrafficStudio.jsx                     # 2026 非传统爆款流量作战台
-│   │   └── AnalyticsBoard.jsx                    # 双引擎漏斗数据对比看板
-│   └── utils/
-│       ├── klineEngine.js                        # K线生成、MA5均线、双人黄金交叉与风险对冲算法
-│       ├── forensicsEngine.js                    # 动态中文聊天语义显微镜 + 可选 DeepSeek 实时接入
-│       ├── exportCard.js                         # 零二维码高级晒图卡渲染（Bloomberg卡 / 纸质检疫单）
-│       ├── soundFx.js                            # Web Audio 触觉滴答、K线跳动与红章落印音效
-│       ├── aiEngine.js                           # 大模型 API 配置持久化
-│       └── telemetry.js                          # 本地双引擎行为埋点
-├── deploy.sh                                     # 一键构建并发布到 GitHub Pages
-└── package.json
-```
-
-## 本地开发与一键发布
+## 本地开发与发布
 
 ```bash
 npm run dev     # 本地预览 http://localhost:5173

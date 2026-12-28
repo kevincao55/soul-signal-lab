@@ -21,8 +21,8 @@ export function isSoundEnabled() {
   return soundEnabled;
 }
 
-// Ultra-crisp iOS Taptic-style click for wheels & crosshair scrubbing
-export function playTick(pitch = 900) {
+// Crisp jade-stone click for tactile dial scroll
+export function playTick(pitch = 780) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
@@ -30,88 +30,93 @@ export function playTick(pitch = 900) {
   const gain = ctx.createGain();
   osc.type = 'sine';
   osc.frequency.setValueAtTime(pitch, now);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.55, now + 0.028);
-  gain.gain.setValueAtTime(0.045, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 0.62, now + 0.032);
+  gain.gain.setValueAtTime(0.04, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.035);
+  osc.stop(now + 0.04);
 }
 
 export function playTap() {
-  playTick(760);
+  playTick(720);
 }
 
-// Financial K-line candle pop (higher pitch for red/bullish, lower for green/bearish)
-export function playCandleTick(isUp, ratio = 0.5) {
+// Rising celestial harmonic pulse during hold-to-charge vortex
+export function playChargePulse(progress01) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = isUp ? 'triangle' : 'sine';
-  const baseFreq = isUp ? 520 + ratio * 380 : 320 - ratio * 100;
-  osc.frequency.setValueAtTime(baseFreq, now);
-  osc.frequency.exponentialRampToValueAtTime(baseFreq * (isUp ? 1.15 : 0.88), now + 0.045);
-  gain.gain.setValueAtTime(0.035, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.055);
+  const base = 220 + progress01 * 480;
+  [base, base * 1.5].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = idx === 0 ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(idx === 0 ? 0.05 : 0.025, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  });
 }
 
-// Forensic scanner subtle pulse
-export function playScanBeep(step = 0) {
-  const ctx = getCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(640 + step * 75, now);
-  gain.gain.setValueAtTime(0.03, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.1);
-}
-
-// Satisfying physical stamp thud + shimmer when verdict reveals
-export function playStamp() {
+// Golden supernova singing-bowl chord on card reveal (Pentatonic D-major shimmer!)
+export function playSupernovaReveal() {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
 
-  // Low thud
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(160, now);
-  osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
-  gain.gain.setValueAtTime(0.14, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.17);
+  // Deep temple gong/sub-bass impact
+  const sub = ctx.createOscillator();
+  const subG = ctx.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(146.83, now);
+  sub.frequency.exponentialRampToValueAtTime(73.42, now + 0.55);
+  subG.gain.setValueAtTime(0.14, now);
+  subG.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+  sub.connect(subG);
+  subG.connect(ctx.destination);
+  sub.start(now);
+  sub.stop(now + 0.68);
 
-  // Crisp highlight chime
-  const osc2 = ctx.createOscillator();
-  const gain2 = ctx.createGain();
-  osc2.type = 'sine';
-  osc2.frequency.setValueAtTime(880, now + 0.04);
-  osc2.frequency.exponentialRampToValueAtTime(1320, now + 0.22);
-  gain2.gain.setValueAtTime(0.05, now + 0.04);
-  gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-  osc2.connect(gain2);
-  gain2.connect(ctx.destination);
-  osc2.start(now + 0.04);
-  osc2.stop(now + 0.3);
+  // Shimmering Chinese pentatonic arpeggio (D4, F#4, A4, B4, D5, F#5)
+  const notes = [293.66, 369.99, 440, 493.88, 587.33, 739.99];
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const t0 = now + i * 0.045;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.linearRampToValueAtTime(0.055, t0 + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.9);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.95);
+  });
 }
 
-export function playReveal() {
-  playStamp();
+// Silky 3D card flip chime
+export function playCardFlip() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [587.33, 880].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const t0 = now + i * 0.05;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.04, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.28);
+  });
 }
