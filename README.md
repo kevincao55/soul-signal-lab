@@ -1,20 +1,12 @@
-# 玄学 · 观象神谕（东方干支本命 3D 流光卡）
+# 玄学 · 问天机（物理铜钱起卦 × 活人感大师实时解卦）
 
-回归「真玄学内核 + 艺术品级 3D 流光交互」的 C 端爆款架构：
-- **真干支万年历算法**（[baziEngine.js](file:///Users/kevin/Downloads/玄学/src/utils/baziEngine.js)）：纯前端本地演算，零隐私上传，精准计算真实年/月/日三柱干支、日主十天干、60 甲子纳音、五行能量分布与 2024–2030 流年流转。
-- **活的鎏金粒子星轨引擎**（[CosmicDustCanvas.jsx](file:///Users/kevin/Downloads/玄学/src/components/CosmicDustCanvas.jsx)）：60fps 200 颗金沙粒子 + 旋转浑天星环，长按星核聚能时全屏粒子向指尖漩涡坍缩，临界点触发金色超新星炸裂与五声颂钵和弦。
-- **3D 视差烫金流光本命卡**（[OracleCard3D.jsx](file:///Users/kevin/Downloads/玄学/src/components/OracleCard3D.jsx)）：木/火/土/金/水五套专属艺术馆级卡面，跟随手指/鼠标实时 3D 倾斜折射金属流光，轻触 180° 翻转查看 2024–2030 真实干支流年星轨与 2026 丙午批注。
-- **「谁旺谁 · 谁克谁」真实五行合盘**：支持当场输入 TA 生日或发送 `?b=...` 接力链，精准推演天干五合、五行生克、谁在滋养谁/消耗谁，以及喜用神互补。
+彻底抛弃“选生日下拉框 / 静态卡片”的死板网页形态，打造 0 秒上手、全感官强交互的东方易经产品：
+- **60fps 物理抛掷方孔古钱**（[CoinPhysicsCanvas.jsx](file:///Users/kevin/Downloads/玄学/src/components/CoinPhysicsCanvas.jsx)）：手指上划或轻触即可抛出 3 枚 3D 透视鎏金方孔古钱，实时模拟重力翻滚、石案弹跳、火星溅射与合成青铜清鸣音效，逐掷燃亮六爻。
+- **完整《周易》六十四卦内核**（[ichingEngine.js](file:///Users/kevin/Downloads/玄学/src/utils/ichingEngine.js)）：涵盖全部 64 卦真实卦画、卦辞、动爻与现代犀利断语。
+- **活人感流式交互解卦**（[App.jsx](file:///Users/kevin/Downloads/玄学/src/App.jsx)）：流式打字断语 + 3 张交互式追问牌（戳穿盲区 / 可点击 90 天气运脉搏 / 破局狠招）+ 自由实时追问 + 1 枚「决断钱」二选一抛掷。
+- **「缺你补完下半卦」未完成效应裂变**：你掷出上卦后发送专属链接（`?g=...`），对方点开看到半个残卦，必须亲手抛掷 3 次铜钱才能合体揭晓完整六十四卦。
 
 ## 在线公网入口（GitHub Pages）
 
-- **纯净 C 端主入口**：https://kevincao55.github.io/soul-signal-lab/
-- **隐藏运营与 DeepSeek API 后台**：https://kevincao55.github.io/soul-signal-lab/?admin=1
-
-## 本地开发与发布
-
-```bash
-npm run dev     # 本地预览 http://localhost:5173
-npm run build   # 生产构建
-npm run deploy  # 一键发布到 GitHub Pages 公网
-```
+- **主入口**：https://kevincao55.github.io/soul-signal-lab/
+- **运营与 DeepSeek API 后台**：https://kevincao55.github.io/soul-signal-lab/?admin=1

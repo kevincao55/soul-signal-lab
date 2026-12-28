@@ -1,107 +1,117 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
+  RotateCcw,
+  Send,
   Users,
-  Sparkles,
   Download,
   Copy,
   Check,
-  Send,
-  Lock,
-  RotateCcw,
-  X,
-  ArrowLeft,
+  Sparkles,
   Flame,
   BarChart3,
   Settings,
+  ArrowLeft,
+  X,
+  Compass,
 } from 'lucide-react';
-import CosmicDustCanvas from './components/CosmicDustCanvas';
-import OracleCard3D from './components/OracleCard3D';
+import CoinPhysicsCanvas from './components/CoinPhysicsCanvas';
 import TrafficStudio from './components/TrafficStudio';
 import AnalyticsBoard from './components/AnalyticsBoard';
 import {
-  computeBaziProfile,
-  computeSynergy,
-  askBaziOracle,
-  encodeBirthPayload,
-  decodeBirthPayload,
-} from './utils/baziEngine';
-import { renderOracleWallpaper } from './utils/oracleWallpaper';
+  QUESTION_PRESETS,
+  TRIGRAMS,
+  resolveHexagram,
+  askMasterFollowup,
+  encodeHalfHex,
+  decodeHalfHex,
+} from './utils/ichingEngine';
+import { renderHexTalismanCard } from './utils/talismanExporter';
 import { getLlmConfig, saveLlmConfig } from './utils/aiEngine';
 import { getTelemetry, resetTelemetry, trackEvent } from './utils/telemetry';
 import {
   isSoundEnabled,
   setSoundEnabled,
   playTap,
-  playTick,
-  playChargePulse,
-  playSupernovaReveal,
+  playHexagramIgnite,
+  playCoinClink,
 } from './utils/soundFx';
 
-const YEARS = Array.from({ length: 50 }, (_, i) => 1962 + i);
-const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-
-function readInitialParams() {
+function readInitialUrl() {
   const params = new URLSearchParams(window.location.search);
   const isAdmin = params.get('admin') === '1';
-  const invitedPartner = decodeBirthPayload(params.get('b'));
-  return { isAdmin, invitedPartner };
+  const invitedHalf = decodeHalfHex(params.get('g')); // { q, n, u: [b0,b1,b2] }
+  return { isAdmin, invitedHalf };
+}
+
+// Smooth live typewriter hook for Master's opening verdict
+function useTypewriter(fullText, active) {
+  const [shown, setShown] = useState('');
+  useEffect(() => {
+    if (!active || !fullText) {
+      setShown('');
+      return undefined;
+    }
+    let idx = 0;
+    setShown('');
+    const timer = setInterval(() => {
+      idx += 2;
+      setShown(fullText.slice(0, idx));
+      if (idx >= fullText.length) clearInterval(timer);
+    }, 26);
+    return () => clearInterval(timer);
+  }, [fullText, active]);
+  return shown;
 }
 
 export default function App() {
-  const initial = useMemo(() => readInitialParams(), []);
+  const initial = useMemo(() => readInitialUrl(), []);
   const [adminMode, setAdminMode] = useState(initial.isAdmin);
   const [adminTab, setAdminTab] = useState('traffic');
   const [telemetry, setTelemetry] = useState(() => getTelemetry());
   const [llmCfg, setLlmCfg] = useState(() => getLlmConfig());
   const [savedCfg, setSavedCfg] = useState(false);
 
-  // Core C-End State: entry -> reveal
-  const [stage, setStage] = useState('entry'); // entry | reveal
-  const [birth, setBirth] = useState({ year: 1998, month: 6, day: 18 });
-  const [profile, setProfile] = useState(null);
+  // Stage: 'altar' (physical 3-toss coin throw) -> 'reading' (live interactive master)
+  const [stage, setStage] = useState('altar');
   const [muted, setMuted] = useState(!isSoundEnabled());
-
-  // Vortex Charge Ritual Physics (0..1) + Supernova Burst
-  const [charge, setCharge] = useState(0);
-  const [charging, setCharging] = useState(false);
-  const [flashBurst, setFlashBurst] = useState(false);
-  const [burstSignal, setBurstSignal] = useState(0);
-  const chargeTimerRef = useRef(null);
-  const chargeValRef = useRef(0);
-
-  // Two-Person Synergy ("谁旺谁 · 谁克谁")
-  const [partnerBirth, setPartnerBirth] = useState(
-    initial.invitedPartner
-      ? {
-          year: initial.invitedPartner.y || 1997,
-          month: initial.invitedPartner.m || 10,
-          day: initial.invitedPartner.d || 12,
-          name: initial.invitedPartner.n || '邀请你的好友',
-        }
-      : { year: 1997, month: 10, day: 12, name: 'TA' }
+  const [question, setQuestion] = useState(
+    initial.invitedHalf?.q || QUESTION_PRESETS[0].label.replace(/^[^\s]+\s/, '')
   );
-  const [synergy, setSynergy] = useState(null);
-  const [myNick, setMyNick] = useState('');
-  const [copiedId, setCopiedId] = useState('');
 
-  // AI Oracle 1-on-1 Q&A Sheet
-  const [messages, setMessages] = useState([]);
+  // Live coin toss progress (3 tosses -> 6 lines, or 3 tosses to complete invited half!)
+  const [tossHistory, setTossHistory] = useState([]); // array of { heads, bits: [bA, bB] or bit }
+  const [whisper, setWhisper] = useState(
+    initial.invitedHalf
+      ? `好友「${initial.invitedHalf.n || 'TA'}」已掷出上卦，轮到你亲手抛掷 3 次补完下半卦`
+      : '心中默念所问之事，向上划动或轻触三枚铜钱起卦'
+  );
+  const [igniting, setIgniting] = useState(false);
+
+  // Resolved 64-Hexagram & Live Interactive Stream
+  const [hex, setHex] = useState(null);
+  const [chatFeed, setChatFeed] = useState([]);
+  const [usedProbes, setUsedProbes] = useState({});
+  const [activeDayIdx, setActiveDayIdx] = useState(1);
   const [chatInput, setChatInput] = useState('');
-  const [freeQLeft, setFreeQLeft] = useState(2);
-  const [vipOracle, setVipOracle] = useState(false);
   const [asking, setAsking] = useState(false);
 
-  // Native Spring Bottom Sheets
-  const [activeSheet, setActiveSheet] = useState(null); // null | 'synergy' | 'oracle' | 'wallpaper'
-  const [wallpaperUrl, setWallpaperUrl] = useState('');
+  // Sheets: 'joint' (send upper trigram link) | 'talisman' (zero-QR poster) | 'yesno' (1-coin quick oracle)
+  const [activeSheet, setActiveSheet] = useState(null);
+  const [talismanUrl, setTalismanUrl] = useState('');
+  const [myNick, setMyNick] = useState('');
+  const [copiedId, setCopiedId] = useState('');
+  const [yesNoState, setYesNoState] = useState({ flipping: false, result: null });
+
+  const coinCanvasRef = useRef(null);
+  const chatEndRef = useRef(null);
+
+  const typedVerdict = useTypewriter(hex ? `「${hex.fullTitle}」：${hex.verdict}` : '', stage === 'reading');
 
   useEffect(() => {
-    const t = trackEvent('A', 'views', initial.invitedPartner ? 'from_synergy_invite' : 'oracle_entry');
+    const t = trackEvent('A', 'views', initial.invitedHalf ? 'joint_hex_invite' : 'altar_open');
     setTelemetry(t);
-    return () => clearInterval(chargeTimerRef.current);
   }, []);
 
   const toggleSound = () => {
@@ -111,146 +121,224 @@ export default function App() {
     if (!next) playTap();
   };
 
-  const triggerReveal = () => {
-    clearInterval(chargeTimerRef.current);
-    setCharging(false);
-    setCharge(0);
-    chargeValRef.current = 0;
+  // Called the exact millisecond all 3 bronze coins settle on the stone altar!
+  const handleTossComplete = useCallback(
+    ({ heads, coins }) => {
+      setTossHistory((prev) => {
+        if (prev.length >= 3) return prev;
+        const stepNo = prev.length + 1;
+        // Authentic I-Ching line polarity from 3 coins:
+        // 3 heads (9 老阳) -> yang(1), moving; 2 heads (7 少阳) -> yang(1)
+        // 1 head (8 少阴) -> yin(0); 0 heads (6 老阴) -> yin(0), moving
+        const primaryYang = heads >= 2 ? 1 : 0;
+        const secondaryYang = coins[0] !== coins[2] ? (coins[1] ? 1 : 0) : primaryYang;
+        const isMoving = heads === 3 || heads === 0;
 
-    const computed = computeBaziProfile(birth.year, birth.month, birth.day, myNick);
-    setProfile(computed);
+        const nextList = [
+          ...prev,
+          { stepNo, heads, primaryYang, secondaryYang, isMoving },
+        ];
 
-    // If arrived via friend invite (?b=...), auto-compute synergy immediately!
-    if (initial.invitedPartner) {
-      const pProf = computeBaziProfile(
-        initial.invitedPartner.y,
-        initial.invitedPartner.m,
-        initial.invitedPartner.d,
-        initial.invitedPartner.n || '你的好友'
+        const tStep = trackEvent('A', 'starts', `toss_${stepNo}_heads_${heads}`);
+        setTelemetry(tStep);
+
+        if (stepNo === 1) {
+          setWhisper(
+            isMoving
+              ? `第一掷 · ${heads === 3 ? '三阳开泰（老阳动爻）' : '三阴聚气（老阴动爻）'}！气场极强，继续第二掷`
+              : `第一掷 · ${primaryYang ? '阳爻破晓' : '阴爻静敛'}，心意已显，再抛一次`
+          );
+        } else if (stepNo === 2) {
+          setWhisper(
+            isMoving
+              ? '第二掷 · 暗处动变已现！关键转折就在最后一掷，稳心抛下'
+              : '第二掷 · 中爻落定，乾坤已现大半，最后一掷揭晓全卦'
+          );
+        } else if (stepNo === 3) {
+          // ALL 3 TOSSES DONE -> IGNITE COMPLETE 64-HEXAGRAM!
+          setWhisper('三掷礼成 · 正在聚火成卦...');
+          setIgniting(true);
+
+          let upperBits;
+          let lowerBits;
+          if (initial.invitedHalf?.u?.length === 3) {
+            upperBits = initial.invitedHalf.u;
+            lowerBits = nextList.map((t) => t.primaryYang);
+          } else {
+            lowerBits = [nextList[0].primaryYang, nextList[0].secondaryYang, nextList[1].primaryYang];
+            upperBits = [nextList[1].secondaryYang, nextList[2].primaryYang, nextList[2].secondaryYang];
+          }
+
+          const movingTossIdx = nextList.findIndex((t) => t.isMoving);
+          const movingLineIdx = movingTossIdx >= 0 ? movingTossIdx * 2 : (heads + stepNo) % 6;
+          const resolved = resolveHexagram(upperBits, lowerBits, question, movingLineIdx);
+
+          setTimeout(() => {
+            playHexagramIgnite();
+            setHex(resolved);
+            setUsedProbes({});
+            setChatFeed([]);
+            setStage('reading');
+            setIgniting(false);
+            const tDone = trackEvent('A', 'completes', `hex_${resolved.no}_${resolved.fullTitle}`);
+            setTelemetry(tDone);
+          }, 560);
+        }
+
+        return nextList;
+      });
+    },
+    [initial.invitedHalf, question]
+  );
+
+  // Build live visual lines on altar while tossing
+  const altarLines = useMemo(() => {
+    if (initial.invitedHalf?.u?.length === 3) {
+      // Show friend's Upper Trigram lit + 3 lower slots filling in
+      const lower = [0, 1, 2].map((i) =>
+        tossHistory[i] ? { yang: tossHistory[i].primaryYang === 1, lit: true, moving: tossHistory[i].isMoving } : { lit: false }
       );
-      setSynergy(computeSynergy(computed, pProf));
-    } else {
-      setSynergy(null);
+      const upper = initial.invitedHalf.u.map((b) => ({ yang: b === 1, lit: true, fromFriend: true }));
+      return [...lower, ...upper]; // bottom 0..5 top
+    }
+    const slots = [];
+    for (let i = 0; i < 3; i += 1) {
+      const t = tossHistory[i];
+      if (t) {
+        slots.push({ yang: t.primaryYang === 1, lit: true, moving: t.isMoving });
+        slots.push({ yang: t.secondaryYang === 1, lit: true, moving: false });
+      } else {
+        slots.push({ lit: false });
+        slots.push({ lit: false });
+      }
+    }
+    return slots;
+  }, [tossHistory, initial.invitedHalf]);
+
+  const handleResetAltar = () => {
+    playTap();
+    setStage('altar');
+    setTossHistory([]);
+    setHex(null);
+    setChatFeed([]);
+    setUsedProbes({});
+    setWhisper('心念归零，向上划动或轻触三枚铜钱重新起卦');
+  };
+
+  // Interactive Mind-Reading Probes!
+  const triggerProbe = (probeId) => {
+    if (!hex || usedProbes[probeId]) return;
+    playTap();
+    setUsedProbes((p) => ({ ...p, [probeId]: true }));
+    const t = trackEvent('B', 'aiFollowups', `probe_${probeId}`);
+    setTelemetry(t);
+
+    if (probeId === 'blindspot') {
+      setChatFeed((prev) => [
+        ...prev,
+        { role: 'user', text: '🗡️ 别客气，直接戳穿我最大的盲区' },
+        { role: 'ai', text: hex.probes.blindspot },
+      ]);
+    } else if (probeId === 'timeline') {
+      setChatFeed((prev) => [
+        ...prev,
+        { role: 'user', text: '⏳ 未来 90 天，精确的转折窗口在哪？' },
+        { role: 'timeline', items: hex.probes.timeline90 },
+      ]);
+    } else if (probeId === 'move') {
+      setChatFeed((prev) => [
+        ...prev,
+        { role: 'user', text: '⚡ 给我一句现在就能落地的破局狠招' },
+        { role: 'ai', text: hex.probes.move },
+      ]);
     }
 
-    setMessages([
-      {
-        role: 'ai',
-        text: `已起盘：${computed.pillars.year}年 ${computed.pillars.month}月 ${computed.pillars.day}日，日主「${computed.dayMaster}${computed.dayElem} · ${computed.nayin}」。你眼下最想问事业搞钱，还是某段关系的去留？`,
-      },
-    ]);
-    setFreeQLeft(2);
-    setVipOracle(false);
+    setTimeout(() => {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 80);
+  };
 
-    // Supernova gold flash & shockwave!
-    playSupernovaReveal();
-    setBurstSignal((n) => n + 1);
-    setFlashBurst(true);
-    setTimeout(() => setStage('reveal'), 180);
-    setTimeout(() => setFlashBurst(false), 680);
-
-    const t = trackEvent('A', 'completes', `${computed.dayMaster}${computed.dayElem}:${computed.nayin}`);
+  const handleSendChat = async () => {
+    const q = chatInput.trim();
+    if (!q || asking || !hex) return;
+    playTap();
+    setChatInput('');
+    setChatFeed((prev) => [...prev, { role: 'user', text: q }]);
+    setAsking(true);
+    const t = trackEvent('B', 'aiFollowups', q.slice(0, 18));
     setTelemetry(t);
+
+    const reply = await askMasterFollowup(q, hex);
+    setAsking(false);
+    setChatFeed((prev) => [...prev, { role: 'ai', text: reply }]);
+    setTimeout(() => {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 60);
   };
 
-  // Smooth Press-and-Hold Vortex (OR crisp tap auto-completes smoothly in 0.7s!)
-  const startVortexCharge = () => {
-    if (charging) return;
-    setCharging(true);
-    chargeValRef.current = 0.08;
-    setCharge(0.08);
-    playChargePulse(0.1);
-
-    clearInterval(chargeTimerRef.current);
-    chargeTimerRef.current = setInterval(() => {
-      const next = Math.min(1, chargeValRef.current + 0.085);
-      chargeValRef.current = next;
-      setCharge(next);
-      if (Math.round(next * 100) % 24 < 9) {
-        playChargePulse(next);
-      }
-      if (next >= 1) {
-        triggerReveal();
-      }
-    }, 55);
-  };
-
-  const handleComputeSynergy = () => {
-    if (!profile) return;
-    playSupernovaReveal();
-    const pProf = computeBaziProfile(
-      partnerBirth.year,
-      partnerBirth.month,
-      partnerBirth.day,
-      partnerBirth.name || 'TA'
-    );
-    const syn = computeSynergy(profile, pProf);
-    setSynergy(syn);
-    const t = trackEvent('B', 'completes', `${syn.meLabel}_x_${syn.partnerLabel}`);
-    setTelemetry(t);
-  };
-
-  const handleCopyInviteLink = () => {
+  // Zeigarnik Viral Relay: "我已掷出上卦，缺你亲手摇 3 次补完下半卦！"
+  const handleCopyJointLink = () => {
+    if (!hex) return;
     playTap();
     const url = new URL(window.location.href);
     url.searchParams.delete('admin');
     url.searchParams.set(
-      'b',
-      encodeBirthPayload({
-        y: birth.year,
-        m: birth.month,
-        d: birth.day,
-        n: myNick.trim() || `${profile?.dayMaster || ''}${profile?.dayElem || ''}好友`,
+      'g',
+      encodeHalfHex({
+        q: hex.question,
+        n: myNick.trim() || '你的好友',
+        u: hex.upperBits,
       })
     );
-    const text = `我刚测出自己是「${profile?.dayMaster}${profile?.dayElem}命 · ${profile?.title}」，点开输入你的生日，测测咱俩五行到底谁旺谁、谁克谁👇\n${url.toString()}`;
+    const text = `我刚起了一卦问「${hex.question}」，上卦【${hex.upperTri.name}】已定，但缺你亲手抛 3 次铜钱补完下半卦才能开结果👇\n${url.toString()}`;
     navigator.clipboard?.writeText(text);
-    setCopiedId('invite');
-    setTimeout(() => setCopiedId(''), 2000);
-    const t = trackEvent('A', 'shareClicks', 'copy_synergy_invite');
+    setCopiedId('joint');
+    setTimeout(() => setCopiedId(''), 2200);
+    const t = trackEvent('A', 'shareClicks', 'copy_half_hex_relay');
     setTelemetry(t);
   };
 
-  const handleOpenWallpaper = () => {
-    if (!profile) return;
+  const handleOpenTalisman = () => {
+    if (!hex) return;
     playTap();
-    setWallpaperUrl(renderOracleWallpaper(profile, synergy));
-    setActiveSheet('wallpaper');
-    const t = trackEvent('A', 'shareClicks', 'export_foil_wallpaper');
+    setTalismanUrl(renderHexTalismanCard(hex, Boolean(initial.invitedHalf), initial.invitedHalf?.n));
+    setActiveSheet('talisman');
+    const t = trackEvent('A', 'shareClicks', 'export_talisman');
     setTelemetry(t);
   };
 
-  const handleAskOracle = async (presetQ) => {
-    const q = (presetQ ?? chatInput).trim();
-    if (!q || asking || !profile) return;
-    playTap();
-
-    if (!vipOracle && freeQLeft <= 0) {
-      const t = trackEvent('B', 'paywallClicks', 'oracle_deep_unlock');
-      setTelemetry(t);
-      return;
-    }
-
-    const t = trackEvent('B', 'aiFollowups', q.slice(0, 18));
-    setTelemetry(t);
-
-    setMessages((prev) => [...prev, { role: 'user', text: q }]);
-    if (!presetQ) setChatInput('');
-    setAsking(true);
-    if (!vipOracle) setFreeQLeft((n) => Math.max(0, n - 1));
-
-    const reply = await askBaziOracle(q, profile);
-    setMessages((prev) => [...prev, { role: 'ai', text: reply }]);
-    setAsking(false);
+  // 1-Coin Instant Yes/No Decider ("决断钱")
+  const handleFlipYesNo = () => {
+    if (yesNoState.flipping) return;
+    playCoinClink(0.95, 0);
+    setYesNoState({ flipping: true, result: null });
+    setTimeout(() => {
+      playCoinClink(0.65, 1);
+      const isYes = Math.random() >= 0.45;
+      setYesNoState({
+        flipping: false,
+        result: isYes
+          ? {
+              side: '阳 · 字面',
+              verdict: '可为 · 放手去做',
+              sub: '阳面朝上，天机顺行。你心里其实早就在等这个“行”字，别再拖延。',
+              isYes: true,
+            }
+          : {
+              side: '阴 · 纹面',
+              verdict: '缓行 · 先守底牌',
+              sub: '阴面朝上，时机未熟。此刻按兵不动、观察 48 小时，反而占尽先机。',
+              isYes: false,
+            },
+      });
+    }, 680);
   };
 
-  // ===================================================
-  // HIDDEN OPERATIONS CONSOLE (?admin=1)
-  // ===================================================
+  // ================= ADMIN CONSOLE (?admin=1) =================
   if (adminMode) {
-    const baseUrl = new URL(window.location.href);
-    baseUrl.searchParams.delete('admin');
-    baseUrl.searchParams.delete('b');
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('admin');
+    cleanUrl.searchParams.delete('g');
     return (
       <div className="admin-shell">
         <header className="admin-topbar">
@@ -260,12 +348,12 @@ export default function App() {
               className="adm-btn"
               onClick={() => {
                 setAdminMode(false);
-                window.history.replaceState({}, '', baseUrl.toString());
+                window.history.replaceState({}, '', cleanUrl.toString());
               }}
             >
-              <ArrowLeft size={14} /> 返回观象神谕
+              <ArrowLeft size={14} /> 返回问天机
             </button>
-            <strong>观象神谕 · 运营与大模型控制台</strong>
+            <strong>问天机 · 运营与 DeepSeek API 后台</strong>
           </div>
           <nav className="admin-nav">
             <button
@@ -280,7 +368,7 @@ export default function App() {
               className={`adm-tab ${adminTab === 'stats' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('stats')}
             >
-              <BarChart3 size={14} /> 转化漏斗
+              <BarChart3 size={14} /> 数据漏斗
             </button>
             <button
               type="button"
@@ -291,20 +379,16 @@ export default function App() {
             </button>
           </nav>
         </header>
-
         <main className="admin-main">
           {adminTab === 'traffic' && <TrafficStudio />}
           {adminTab === 'stats' && (
-            <AnalyticsBoard
-              data={telemetry}
-              onReset={() => setTelemetry(resetTelemetry())}
-            />
+            <AnalyticsBoard data={telemetry} onReset={() => setTelemetry(resetTelemetry())} />
           )}
           {adminTab === 'config' && (
             <div className="config-panel">
-              <h3>接入 DeepSeek / OpenAI 实时命理推演（可选）</h3>
+              <h3>接入实时大模型 API（可选，支持 DeepSeek / OpenAI）</h3>
               <p className="cfg-note">
-                前端已内置 100% 精准万年历干支与五行生克算法；配置 API Key 后，「问 AI 命理师」将结合用户的真实三柱与 2026 流年实时对话。
+                内置完整 64 卦周易算法与智能解卦；填入 API Key 后，主理人实时追问将调用真实大模型紧扣你亲手摇出的卦象深度解答。
               </p>
               <div className="cfg-form">
                 <label>API Base URL</label>
@@ -336,7 +420,7 @@ export default function App() {
                   setTimeout(() => setSavedCfg(false), 1800);
                 }}
               >
-                {savedCfg ? '✓ 已保存' : '保存模型配置'}
+                {savedCfg ? '✓ 已保存' : '保存配置'}
               </button>
             </div>
           )}
@@ -345,396 +429,405 @@ export default function App() {
     );
   }
 
-  // ===================================================
-  // PURE CELESTIAL C-END STAGE
-  // ===================================================
-  const ringCircumference = 2 * Math.PI * 52;
-
+  // ================= PURE INTERACTIVE C-END STAGE =================
   return (
-    <div className="celestial-root">
-      {/* 60fps Living Gold-Dust & Astrolabe Background */}
-      <CosmicDustCanvas
-        charge={charge}
-        burstSignal={burstSignal}
-        accentColor={profile?.theme?.accent || '#E8C57B'}
-      />
+    <div className="altar-root">
+      <div className={`ignite-flash ${igniting ? 'flash-on' : ''}`} />
 
-      {/* Golden Supernova Flash Overlay */}
-      <div className={`supernova-flash ${flashBurst ? 'flash-active' : ''}`} />
-
-      <div className="celestial-frame">
-        {/* Ultra-minimal Floating Header */}
-        <header className="cel-topbar">
-          <div className="cel-brand">
-            <span className="cel-glyph-dot">✦</span>
-            <span>观象 · 神谕</span>
+      <div className="altar-frame">
+        {/* Minimal Floating Header */}
+        <header className="altar-topbar">
+          <div className="altar-brand">
+            <span className="brand-seal">卦</span>
+            <span>问天机</span>
           </div>
-          <div className="cel-top-right">
-            {stage === 'reveal' && (
-              <button
-                type="button"
-                className="cel-icon-pill"
-                onClick={() => {
-                  playTap();
-                  setStage('entry');
-                }}
-              >
-                <RotateCcw size={13} /> 重排
+          <div className="altar-top-actions">
+            {stage === 'reading' && (
+              <button type="button" className="top-pill-btn" onClick={handleResetAltar}>
+                <RotateCcw size={13} /> 重摇一卦
               </button>
             )}
             <button
               type="button"
-              className="cel-icon-circle"
+              className="top-circle-btn"
               onClick={toggleSound}
-              aria-label="音效开关"
+              aria-label="声音开关"
             >
               {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
           </div>
         </header>
 
-        {/* ================= ACT 1: LIVING RITUAL ENTRY ================= */}
-        {stage === 'entry' && (
-          <main className="cel-entry">
-            <div className="cel-entry-head">
-              {initial.invitedPartner ? (
-                <div className="cel-invite-tag">
-                  ✦ 好友「{initial.invitedPartner.n || 'TA'}」邀你启封双人五行合盘
-                </div>
-              ) : (
-                <div className="cel-kicker">丙午流年 · 真实干支历法演盘</div>
-              )}
-              <h1 className="cel-h1">
-                天地干支，
-                <span>照见本命</span>
-              </h1>
-              <p className="cel-sub">
-                拨定公历生辰，长按星核聚能——启封你的 3D 烫金本命卡与 2026 流年天机
-              </p>
-            </div>
+        {/* ============================================================
+            ACT 1: PHYSICAL BRONZE COIN TOSS ALTAR (0s Direct Play!)
+            ============================================================ */}
+        {stage === 'altar' && (
+          <main className="altar-stage">
+            {/* Invited Joint Hexagram Banner */}
+            {initial.invitedHalf && (
+              <div className="joint-invite-pill">
+                ✦ 「{initial.invitedHalf.n || '好友'}」已掷出上卦【
+                {TRIGRAMS[
+                  (initial.invitedHalf.u[0] ? 1 : 0) +
+                    (initial.invitedHalf.u[1] ? 2 : 0) +
+                    (initial.invitedHalf.u[2] ? 4 : 0)
+                ]?.name || '乾'}
+                】· 请你补完下半卦
+              </div>
+            )}
 
-            {/* Center Minimalist Floating Birth Picker */}
-            <div className="cel-picker-dock">
-              <div className="cel-picker-col">
-                <label htmlFor="sel-year">年</label>
-                <select
-                  id="sel-year"
-                  value={birth.year}
-                  onChange={(e) => {
-                    playTick(760);
-                    setBirth({ ...birth, year: Number(e.target.value) });
-                  }}
-                >
-                  {YEARS.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <span className="cel-picker-sep">·</span>
-              <div className="cel-picker-col">
-                <label htmlFor="sel-month">月</label>
-                <select
-                  id="sel-month"
-                  value={birth.month}
-                  onChange={(e) => {
-                    playTick(840);
-                    setBirth({ ...birth, month: Number(e.target.value) });
-                  }}
-                >
-                  {MONTHS.map((m) => (
-                    <option key={m} value={m}>
-                      {String(m).padStart(2, '0')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <span className="cel-picker-sep">·</span>
-              <div className="cel-picker-col">
-                <label htmlFor="sel-day">日</label>
-                <select
-                  id="sel-day"
-                  value={birth.day}
-                  onChange={(e) => {
-                    playTick(920);
-                    setBirth({ ...birth, day: Number(e.target.value) });
-                  }}
-                >
-                  {DAYS.map((d) => (
-                    <option key={d} value={d}>
-                      {String(d).padStart(2, '0')}
-                    </option>
-                  ))}
-                </select>
+            {/* Question Input + 1-Tap Incense Chips */}
+            <div className="question-dock">
+              <input
+                type="text"
+                className="question-input"
+                maxLength={28}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="输入你此刻最纠结的一个问题..."
+              />
+              <div className="q-chips">
+                {QUESTION_PRESETS.map((p) => {
+                  const clean = p.label.replace(/^[^\s]+\s/, '');
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={question === clean ? 'q-on' : ''}
+                      onClick={() => {
+                        playTap();
+                        setQuestion(clean);
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Luminous Celestial Core Vortex Trigger */}
-            <div className="cel-orb-stage">
+            {/* Live Burning 6-Line Hexagram Rack (Builds Line-by-Line!) */}
+            <div className="hex-rack">
+              {[5, 4, 3, 2, 1, 0].map((lineIdx) => {
+                const slot = altarLines[lineIdx];
+                return (
+                  <div
+                    key={lineIdx}
+                    className={`hex-line-row ${slot?.lit ? 'line-lit' : ''} ${
+                      slot?.moving ? 'line-moving' : ''
+                    } ${slot?.fromFriend ? 'line-friend' : ''}`}
+                  >
+                    {!slot?.lit ? (
+                      <span className="line-ghost" />
+                    ) : slot.yang ? (
+                      <span className="line-yang" />
+                    ) : (
+                      <span className="line-yin">
+                        <i />
+                        <i />
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Master's Live Whisper between Coin Throws */}
+            <div className="master-whisper" key={whisper}>
+              {whisper}
+            </div>
+
+            {/* CENTERPIECE: 60fps Physical Square-Hole Bronze Coin Canvas */}
+            <CoinPhysicsCanvas
+              ref={coinCanvasRef}
+              onTossComplete={handleTossComplete}
+              disabled={tossHistory.length >= 3 || igniting}
+              tossCount={tossHistory.length}
+            />
+
+            {/* Tactile Toss Trigger */}
+            <div className="altar-footer">
               <button
                 type="button"
-                className={`cel-orb-btn ${charging ? 'orb-charging' : ''}`}
-                onPointerDown={startVortexCharge}
-                aria-label="点击或长按星核聚能启封"
+                className="toss-trigger-btn"
+                disabled={tossHistory.length >= 3 || igniting}
+                onClick={() => coinCanvasRef.current?.toss()}
               >
-                <svg className="orb-ring-svg" viewBox="0 0 120 120">
-                  <circle className="orb-ring-bg" cx="60" cy="60" r="52" />
-                  <circle
-                    className="orb-ring-fill"
-                    cx="60"
-                    cy="60"
-                    r="52"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={ringCircumference * (1 - charge)}
-                  />
-                </svg>
-                <div className="orb-inner">
-                  <span className="orb-kanji">{charging ? '聚' : '启'}</span>
-                  <span className="orb-hint">
-                    {charging ? `${Math.round(charge * 100)}%` : '轻触启封'}
-                  </span>
-                </div>
+                <Compass size={17} />
+                {tossHistory.length >= 3
+                  ? '六爻已成 · 正在启卦...'
+                  : `轻触或向上划抛铜钱（第 ${tossHistory.length + 1} / 3 掷）`}
               </button>
-              <div className="cel-privacy-note">纯本地历法演算 · 不上传任何生辰隐私</div>
+              <div className="altar-hint">真实《周易》六十四卦物理摇卦 · 开声聆听古钱清鸣</div>
             </div>
           </main>
         )}
 
-        {/* ================= ACT 2: 3D HOLOGRAPHIC ORACLE STAGE ================= */}
-        {stage === 'reveal' && profile && (
-          <main className="cel-reveal">
-            {/* If synergy already computed (e.g. from friend invite), show sleek floating pill */}
-            {synergy && (
-              <button
-                type="button"
-                className="synergy-ribbon"
-                onClick={() => {
-                  playTap();
-                  setActiveSheet('synergy');
-                }}
-              >
-                <span>✦ {synergy.dynamicTag} · 契合 {synergy.score}%</span>
-                <em>查看详批 →</em>
-              </button>
-            )}
+        {/* ============================================================
+            ACT 2: MOLTEN-GOLD HEXAGRAM + LIVE INTERACTIVE MASTER
+            ============================================================ */}
+        {stage === 'reading' && hex && (
+          <main className="reading-stage">
+            {/* Compact Iconic Hexagram Hero Plaque */}
+            <section className="hex-plaque">
+              <div className="plaque-left">
+                <div className="plaque-bars">
+                  {[5, 4, 3, 2, 1, 0].map((i) => {
+                    const ln = hex.lines[i];
+                    return (
+                      <div
+                        key={i}
+                        className={`pbar-row ${ln.moving ? 'pbar-moving' : ''}`}
+                      >
+                        {ln.yang ? (
+                          <span className="pbar-yang" />
+                        ) : (
+                          <span className="pbar-yin">
+                            <i />
+                            <i />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <span className="plaque-tri-sub">
+                  上{hex.upperTri.name}下{hex.lowerTri.name}
+                </span>
+              </div>
 
-            {/* UNDISPUTED HERO CENTERPIECE: 3D Tiltable & Flippable Gold-Foil Card */}
-            <OracleCard3D profile={profile} />
+              <div className="plaque-mid">
+                <div className="plaque-no">
+                  {initial.invitedHalf
+                    ? `你 × ${initial.invitedHalf.n || 'TA'} 合卦 · 第 ${hex.no} 卦`
+                    : `周易第 ${hex.no} 卦`}
+                </div>
+                <h1 className="plaque-title">{hex.fullTitle}</h1>
+                <div className="plaque-ancient">「{hex.ancient}」</div>
+              </div>
 
-            {/* Clean Minimalist 3-Action Bar below the 3D Art Card */}
-            <div className="cel-action-dock">
+              <div className="plaque-seal">{hex.rank}</div>
+            </section>
+
+            {/* Live Typewriter Master Opening Stream */}
+            <section className="master-stream">
+              <div className="ms-bubble ms-ai ms-opening">
+                <div className="ms-role">✦ 天机主理人 · 断语</div>
+                <p className="ms-verdict-text">
+                  {typedVerdict}
+                  {typedVerdict.length < (`「${hex.fullTitle}」：${hex.verdict}`).length && (
+                    <span className="type-cursor" />
+                  )}
+                </p>
+              </div>
+
+              {/* 3 Interactive Mind-Reading Probe Cards */}
+              <div className="probe-row">
+                <button
+                  type="button"
+                  className={`probe-btn ${usedProbes.blindspot ? 'probe-used' : ''}`}
+                  onClick={() => triggerProbe('blindspot')}
+                >
+                  🗡️ 戳穿我的盲区
+                </button>
+                <button
+                  type="button"
+                  className={`probe-btn ${usedProbes.timeline ? 'probe-used' : ''}`}
+                  onClick={() => triggerProbe('timeline')}
+                >
+                  ⏳ 90天转折点
+                </button>
+                <button
+                  type="button"
+                  className={`probe-btn ${usedProbes.move ? 'probe-used' : ''}`}
+                  onClick={() => triggerProbe('move')}
+                >
+                  ⚡ 破局狠招
+                </button>
+              </div>
+
+              {/* Dynamic Interactive Chat & 90-Day Pulse Timeline */}
+              {chatFeed.map((item, idx) => {
+                if (item.role === 'timeline') {
+                  const activeNode = item.items[activeDayIdx] || item.items[1];
+                  return (
+                    <div key={idx} className="ms-bubble ms-ai ms-timeline-card">
+                      <div className="ms-role">⏳ 未来 90 天气运脉搏（点击节点探查）</div>
+                      <div className="tl-nodes">
+                        {item.items.map((node, ni) => (
+                          <button
+                            key={ni}
+                            type="button"
+                            className={`tl-node ${activeDayIdx === ni ? 'tl-on' : ''}`}
+                            onClick={() => {
+                              playTap();
+                              setActiveDayIdx(ni);
+                            }}
+                          >
+                            <div className="tl-bar-wrap">
+                              <div className="tl-bar" style={{ height: `${node.energy}%` }} />
+                            </div>
+                            <span>{node.day}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="tl-detail">
+                        <strong>
+                          {activeNode.day} · {activeNode.phase}（势能 {activeNode.energy}）
+                        </strong>
+                        <p>{activeNode.note}</p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={idx}
+                    className={`ms-bubble ${item.role === 'user' ? 'ms-user' : 'ms-ai'}`}
+                  >
+                    {item.text}
+                  </div>
+                );
+              })}
+
+              {asking && <div className="ms-bubble ms-ai">正在结合动爻推演...</div>}
+              <div ref={chatEndRef} />
+            </section>
+
+            {/* Live Follow-Up Input Bar */}
+            <div className="reading-input-bar">
+              <input
+                type="text"
+                placeholder="继续追问主理人（例：我明天该主动吗？）"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
+              />
+              <button type="button" onClick={handleSendChat} aria-label="追问">
+                <Send size={15} />
+              </button>
+            </div>
+
+            {/* 3 Viral & Utility Action Pills */}
+            <div className="reading-dock">
               <button
                 type="button"
-                className="cel-act-btn cel-act-gold"
+                className="rd-btn rd-gold"
                 onClick={() => {
                   playTap();
-                  setActiveSheet('synergy');
+                  setActiveSheet('joint');
                 }}
               >
-                <Users size={15} /> 测谁旺我 / 克我
+                <Users size={14} /> 让TA补下半卦
               </button>
               <button
                 type="button"
-                className="cel-act-btn"
+                className="rd-btn"
                 onClick={() => {
                   playTap();
-                  setActiveSheet('oracle');
+                  setYesNoState({ flipping: false, result: null });
+                  setActiveSheet('yesno');
                 }}
               >
-                <Sparkles size={15} /> 问 AI 命理师
+                <Sparkles size={14} /> 决断钱
               </button>
-              <button
-                type="button"
-                className="cel-act-btn"
-                onClick={handleOpenWallpaper}
-              >
-                <Download size={15} /> 存壁纸
+              <button type="button" className="rd-btn" onClick={handleOpenTalisman}>
+                <Download size={14} /> 存卦签
               </button>
             </div>
           </main>
         )}
       </div>
 
-      {/* ================= BOTTOM SHEET 1: TWO-PERSON SYNERGY ("谁旺谁 · 谁克谁") ================= */}
-      {activeSheet === 'synergy' && profile && (
-        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="cel-sheet cel-sheet-tall" onClick={(e) => e.stopPropagation()}>
-            <div className="cel-sheet-handle" />
-            <div className="cel-sheet-head">
-              <span>五行合盘 · 测你们谁旺谁、谁克谁</span>
-              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="cel-sheet-scroll">
-              {/* Instant Local Partner Input */}
-              <div className="syn-input-box">
-                <div className="syn-input-title">方式一：直接输入 TA 的公历生日当场起盘</div>
-                <div className="syn-date-row">
-                  <select
-                    value={partnerBirth.year}
-                    onChange={(e) => setPartnerBirth({ ...partnerBirth, year: Number(e.target.value) })}
-                  >
-                    {YEARS.map((y) => (
-                      <option key={y} value={y}>{y}年</option>
-                    ))}
-                  </select>
-                  <select
-                    value={partnerBirth.month}
-                    onChange={(e) => setPartnerBirth({ ...partnerBirth, month: Number(e.target.value) })}
-                  >
-                    {MONTHS.map((m) => (
-                      <option key={m} value={m}>{m}月</option>
-                    ))}
-                  </select>
-                  <select
-                    value={partnerBirth.day}
-                    onChange={(e) => setPartnerBirth({ ...partnerBirth, day: Number(e.target.value) })}
-                  >
-                    {DAYS.map((d) => (
-                      <option key={d} value={d}>{d}日</option>
-                    ))}
-                  </select>
-                </div>
-                <button type="button" className="syn-calc-btn" onClick={handleComputeSynergy}>
-                  ✦ 立即推演我（{profile.dayMaster}{profile.dayElem}）与 TA 的五行生克
-                </button>
-              </div>
-
-              {/* Computed Real Synergy Verdict */}
-              {synergy && (
-                <div className="syn-result-card">
-                  <div className="syn-res-top">
-                    <span className="syn-tag">{synergy.dynamicTag}</span>
-                    <strong className="syn-score">{synergy.score}%</strong>
-                  </div>
-                  <h3 className="syn-headline">{synergy.headline}</h3>
-
-                  {/* Power / Nourishment Balance Bar */}
-                  <div className="syn-balance">
-                    <div className="syn-bal-labels">
-                      <span>你（{synergy.meLabel}）主导/输出</span>
-                      <span>TA（{synergy.partnerLabel}）主导/影响</span>
-                    </div>
-                    <div className="syn-bal-track">
-                      <div className="syn-bal-fill" style={{ width: `${synergy.powerBalance}%` }} />
-                    </div>
-                  </div>
-
-                  <p className="syn-verdict">{synergy.verdict}</p>
-                  {synergy.bonusNotes.map((bn, idx) => (
-                    <div key={idx} className="syn-bonus">✦ {bn}</div>
-                  ))}
-                </div>
-              )}
-
-              {/* Relay Link for Viral WeChat Sharing */}
-              <div className="syn-relay-box">
-                <div className="syn-input-title">方式二：不知道 TA 生日？发专属链接让 TA 自己填</div>
-                <div className="syn-relay-row">
-                  <input
-                    type="text"
-                    maxLength={8}
-                    placeholder="你的称呼（选填）"
-                    value={myNick}
-                    onChange={(e) => setMyNick(e.target.value)}
-                  />
-                  <button type="button" onClick={handleCopyInviteLink}>
-                    {copiedId === 'invite' ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedId === 'invite' ? '已复制链接' : '发给TA合测'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================= BOTTOM SHEET 2: AI ORACLE 1-ON-1 ================= */}
-      {activeSheet === 'oracle' && profile && (
-        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="cel-sheet cel-sheet-tall" onClick={(e) => e.stopPropagation()}>
-            <div className="cel-sheet-handle" />
-            <div className="cel-sheet-head">
-              <span>AI 命理师 · 基于「{profile.dayMaster}{profile.dayElem}」实时推演</span>
-              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="oracle-chat-list">
-              {messages.map((m, idx) => (
-                <div key={idx} className={`oc-bubble ${m.role === 'user' ? 'oc-user' : 'oc-ai'}`}>
-                  {m.text}
-                </div>
-              ))}
-              {asking && <div className="oc-bubble oc-ai">正在结合你的三柱与丙午流年推演...</div>}
-            </div>
-
-            <div className="oc-quick-row">
-              <button type="button" onClick={() => handleAskOracle('2026年我最容易在哪个方向搞到钱？')}>
-                今年怎么搞钱？
-              </button>
-              <button type="button" onClick={() => handleAskOracle('这段感情总让我内耗，我该进还是退？')}>
-                感情该进还是退？
-              </button>
-              <button type="button" onClick={() => handleAskOracle('为什么前两年这么累，什么时候转运？')}>
-                何时迎来转运？
-              </button>
-            </div>
-
-            {!vipOracle && freeQLeft <= 0 ? (
-              <button
-                type="button"
-                className="syn-calc-btn"
-                onClick={() => {
-                  playSupernovaReveal();
-                  setVipOracle(true);
-                  const t = trackEvent('B', 'unlocked', 'oracle_vip_mock');
-                  setTelemetry(t);
-                }}
-              >
-                <Lock size={14} /> 免费模拟解锁无限次深度问卦（¥9.9 内测体验）
-              </button>
-            ) : (
-              <div className="oc-input-row">
-                <input
-                  type="text"
-                  placeholder={`输入你的困惑（剩余免费 ${vipOracle ? '无限' : freeQLeft} 次）...`}
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAskOracle()}
-                />
-                <button type="button" onClick={() => handleAskOracle()} aria-label="发送">
-                  <Send size={15} />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ================= BOTTOM SHEET 3: ZERO-QR WALLPAPER EXPORT ================= */}
-      {activeSheet === 'wallpaper' && wallpaperUrl && (
+      {/* ================= SHEET 1: ZEIGARNIK JOINT HEXAGRAM ("你掷上卦 · TA 掷下卦") ================= */}
+      {activeSheet === 'joint' && hex && (
         <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
           <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="cel-sheet-handle" />
             <div className="cel-sheet-head">
-              <span>无码本命流光壁纸（可直接发小红书 / 朋友圈）</span>
+              <span>双人同掷合卦 · 邀 TA 补完下半卦</span>
               <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            <img src={wallpaperUrl} alt="东方干支本命流光卡" className="cel-wallpaper-img" />
+            <p className="sheet-copy">
+              你刚才已掷出上卦【<b>{hex.upperTri.name} · {hex.upperTri.nature}</b>】。把专属链接发给对象/暧昧对象或合伙人，对方点开后会看到你的半个残卦，必须亲手抛掷 3 次铜钱才能合体揭晓你们的完整六十四卦！
+            </p>
+            <div className="syn-relay-row" style={{ marginBottom: 12 }}>
+              <input
+                type="text"
+                maxLength={8}
+                placeholder="你的称呼（选填，显示在邀请页）"
+                value={myNick}
+                onChange={(e) => setMyNick(e.target.value)}
+              />
+            </div>
+            <button type="button" className="syn-calc-btn" onClick={handleCopyJointLink}>
+              {copiedId === 'joint' ? <Check size={15} /> : <Copy size={15} />}
+              {copiedId === 'joint' ? '已复制残卦邀请链，快甩给 TA！' : '复制专属链接 · 让 TA 补完下半卦'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHEET 2: 1-COIN INSTANT YES/NO DECIDER ================= */}
+      {activeSheet === 'yesno' && (
+        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="cel-sheet-handle" />
+            <div className="cel-sheet-head">
+              <span>一枚决断钱 · 纠结二选一时抛它</span>
+              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="yesno-stage">
+              <button
+                type="button"
+                className={`big-decider-coin ${yesNoState.flipping ? 'coin-spin' : ''} ${
+                  yesNoState.result ? (yesNoState.result.isYes ? 'coin-yang' : 'coin-yin') : ''
+                }`}
+                onClick={handleFlipYesNo}
+              >
+                <span className="coin-hole" />
+                <em>{yesNoState.flipping ? '...' : yesNoState.result ? (yesNoState.result.isYes ? '阳' : '阴') : '抛'}</em>
+              </button>
+              {yesNoState.result ? (
+                <div className="yesno-res">
+                  <div className="yn-side">{yesNoState.result.side}</div>
+                  <h3>{yesNoState.result.verdict}</h3>
+                  <p>{yesNoState.result.sub}</p>
+                </div>
+              ) : (
+                <p className="sheet-copy" style={{ textAlign: 'center', margin: '14px 0 0' }}>
+                  心中默念一个“做或不做”的决定，轻触铜钱一掷定音
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHEET 3: ZERO-QR TALISMAN CARD ================= */}
+      {activeSheet === 'talisman' && talismanUrl && (
+        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="cel-sheet-handle" />
+            <div className="cel-sheet-head">
+              <span>无码鎏金卦签（小红书 / 朋友圈直发）</span>
+              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <img src={talismanUrl} alt="问天机鎏金卦签" className="cel-wallpaper-img" />
             <a
-              href={wallpaperUrl}
-              download={`观象神谕-${profile?.dayMaster}${profile?.dayElem}命.png`}
+              href={talismanUrl}
+              download={`问天机-${hex?.fullTitle || '卦签'}.png`}
               className="syn-calc-btn"
               style={{ textDecoration: 'none' }}
             >
-              <Download size={15} /> 保存高清无码本命卡
+              <Download size={15} /> 保存高清鎏金卦签
             </a>
           </div>
         </div>
