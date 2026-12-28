@@ -1,181 +1,108 @@
 import React, { useState } from 'react';
-import { Flame, Video, MessageSquareQuote, Copy, Check, Sparkles } from 'lucide-react';
+import { Flame, Video, ShieldAlert, Copy, Check } from 'lucide-react';
 
-const PLATFORMS = [
-  { id: 'xhs', label: '小红书图文爆款' },
-  { id: 'video', label: '抖音 / 视频号短视频' },
-  { id: 'comment', label: '评论区与私信安全钩子' },
-];
-
-const XHS_TEMPLATES = [
+const PLAYBOOKS = [
   {
-    tag: '版本 A · 情感盲选封面',
-    coverTop: '别内耗了！凭直觉选一张牌',
-    coverMain: '测一测：那个忽冷忽热的人，心里到底有没有你？',
-    coverSub: '92% 的人翻完第 2 张直接破防',
-    title: '准到离谱！凭第一直觉选一张，看清TA此刻的真实防线🔮',
-    body: '最近好多姐妹后台问我：明明昨天还聊得很好，今天怎么突然冷下来了？\n其实在关系动力学里，忽冷忽热往往不是不爱，而是对方触发了自我防御。\n我整理了一套「双人潜意识共振测评」：\n✅ 不用真实生辰，纯粹性格光谱盲测\n✅ 看清TA的隐藏真实想法 + 7天破冰动作\n\n💬 评论区扣【共振】或你俩的相处状态（暧昧/冷战/复合），我发你测试入口👇',
+    id: 'video',
+    label: '1. 产品即短视频（零拍摄）',
+    icon: Video,
+    summary: '抛弃口播念稿！直接打开「K线人生」点【5秒爆款录屏回放】，把 K 线暴跌→触底→主升浪暴拉的动态录屏直接发抖音/视频号。',
+    cards: [
+      {
+        title: '抖音 / 视频号 7 秒极速录屏模板（实测完播率最高）',
+        body: `【画面 0-2秒】直接开录「5秒爆款录屏回放」：K线一路绿跌停，字幕大字：“98年打工人前两年怎么这么背？”\n【画面 2-5秒】突然红柱放量暴拉弹出「🔥 主升浪」标志 + 股市叮咚声，字幕：“结果 2027 直接给我拉出主升浪？！”\n【画面 5-7秒】停在 2026 操盘评级页（无二维码！），字幕：“评论区报你的出生年，我抽 20 个帮你跑大盘”\n【核心逻辑】绝不放二维码，靠评论区互动把视频推上 10 万+ 播放，再借品牌词「K线人生」收割搜一搜自然流量。`,
+      },
+      {
+        title: '双人 K 线叠加 PK 挑战视频（撬动情侣 / 合伙人互相 @）',
+        body: `【画面】把两个人的年份 K 线叠加在同一张图上，出现金色曲线和红绿柱交叉。\n【文案】“测了下我和发小/对象的走势叠加：好家伙，我跌停那年刚好他暴涨，难怪是天生风险对冲搭子！”\n【评论区自导钩子】置顶自评：“把你对象/搞钱搭子的年份打在下面，看看你俩哪年黄金交叉？”`,
+      },
+    ],
   },
   {
-    tag: '版本 B · 搞钱决策封面',
-    coverTop: '打工人 2027 破局自测',
-    coverMain: '为什么你越努力，反而越容易在关键节点卡壳？',
-    coverSub: '测出你的年度搞钱胜率与决策盲区',
-    title: '别再用蛮力努力了！测出你今年最稳的搞钱突破口⚡',
-    body: '很多想做副业或跳槽的朋友，其实不是能力不行，而是卡在「既要又要」的决策内耗里。\n这套我自用的「黑金决策参谋」，30秒帮你跑出：\n1️⃣ 当前行动胜率与今日宜忌\n2️⃣ 3条反常识破局动作（直接抄作业）\n3️⃣ AI 参谋一对一追问最坏止损线\n\n💬 评论区扣【参谋】或【搞钱】，发你同款工具体验👇',
-  },
-];
-
-const VIDEO_SCRIPTS = [
-  {
-    title: '视频号/抖音 15秒高完播率脚本（版本 A · 翻牌反转流）',
-    hook03: '【0-3秒黄金画面】黑紫星空背景，手指点击屏幕中间发光塔罗牌，牌面瞬间3D翻转出“89% 高张力试探型共振”。字幕大字弹出：“全网仅3.8%的稀有关系，别再猜他心里怎么想了！”',
-    mid: '【3-10秒痛点录屏】快速展示选择“暧昧拉扯/冷战僵持”→ 翻牌 → 出现“TA的真实防御心理”与“破冰3步走”卡片。旁白：“很多人一遇到对方冷淡就写小作文，结果越推越远。不如花30秒看清你们的底层性格共振。”',
-    cta: '【10-15秒转化钩子】画面定格在高清3:4粉色星云海报上。口播+字幕：“同款双人共振实验室已经做好了，评论区扣【111】，测完记得把海报发给TA看看。”',
-  },
-  {
-    title: '视频号/抖音 20秒科技感脚本（版本 B · Build in Public 搞钱流）',
-    hook03: '【0-3秒黄金画面】黑金罗盘高速旋转定格在“行动胜率 84% · 宜先卖后做”，配金属音效。大字：“我用AI做了个专治打工人决策内耗的‘黑金参谋’！”',
-    mid: '【3-14秒实操演示】手机录屏演示输入“想做副业但时间有限”，系统直接吐出3条反常识建议，并在AI对话里追问“今天30分钟怎么验证”。',
-    cta: '【14-20秒转化钩子】展示黑金每日一签海报。口播：“不搞迷信那套，全是可落地的决策推演。想要的评论区扣【参谋】，我把入口放在置顶。”',
-  },
-];
-
-const COMMENT_HOOKS = [
-  {
-    scene: '小红书评论区置顶（防封号安全词）',
-    text: '整理成在线小工具啦，为了防止系统误判链接，想要体验的姐妹直接看我主页简介，或者私信发【共振】两个字，看到秒回～',
+    id: 'debate',
+    label: '2. 毒舌检疫单引爆争议（小红书）',
+    icon: Flame,
+    summary: '小红书早就限流“占卜封面 + 扣 111”了！2026 年爆款靠【真实聊天截图 + 纸质法医检疫单】制造评论区吵架与情绪宣泄。',
+    cards: [
+      {
+        title: '小红书爆款图文：把老板画饼/暧昧对象送进 AI 显微镜',
+        body: `【图1】真实微信聊天截屏（马赛克头像），红圈圈出“最近好忙 / 明年给你涨薪”。\n【图2】直接用本工具导出的【无码纸质检疫单】（带红色倾斜印章「含饼量超标 · 速跑」或「恋爱脑三级 · 立刻撤资」）。\n【图3】截取 3 句「发疯已读乱回」嘴替回复。\n【标题】笑死我了！让 AI 给暧昧对象聊天记录做“法医鉴定”，它直接判我恋爱脑晚期🤣\n【正文】本来还在内耗他是不是真忙，结果 AI 一句一句给我翻译成人话，骂得我当场清醒……最后那句嘴替回复我差点手滑发出去！姐妹们你们觉得 AI 判得狠不狠？`,
+      },
+      {
+        title: '为什么绝不放二维码、不叫人扣 111？',
+        body: `1. 无码检疫单在小红书被识别为“高质量原创吐槽笔记”，系统会给自然推荐流量，而不是广告限流。\n2. 评论区自然会有人问“这是什么软件/在哪测的”，你用小号或置顶轻描淡写回一句「搜 K线人生 / 毒舌聊天法医 就有」，转化率比硬广高 5 倍且零封号风险。`,
+      },
+    ],
   },
   {
-    scene: '抖音/视频号评论区诱导互动（冲高评论率）',
-    text: '别光点赞不测呀！把你现在卡住的状态（比如：暧昧/想复合/想跳槽/做副业）打在评论区，点赞前20名我直接用参谋工具帮你跑一份详细行动卡发你！',
-  },
-  {
-    scene: '朋友圈/社群裂变配文（配合生成的3:4海报）',
-    text: '刚用这个 AI 性格实验室测了一下，居然说我是“全网仅 3.8% 的高张力共振”，里面那句“所有犹豫都是两个骄傲的人在等对方先低头”也太扎心了……有人要一起测双人合盘吗？',
+    id: 'monetize',
+    label: '3. 2026 高复购与合规变现闭环',
+    icon: ShieldAlert,
+    summary: '把玄学从“一锤子 9.9 买卖”升级为“免费 K 线拉新 → 高频嘴替复访 → 深度剧本/实体潮玩高毛利变现”。',
+    cards: [
+      {
+        title: '三层变现阶梯（完全规避微信迷信与 iOS 虚拟支付死穴）',
+        body: `• 第一层（免费拉新引擎）：K 线大盘 + 5秒录屏 + 好友叠加 PK，零门槛疯狂裂变。\n• 第二层（高频刚需付费 ¥9.9–¥29.9）：用户每次吵架/暧昧/谈薪都回来贴聊天记录，卖「10 轮定制反杀话术包」或「逐季操盘避坑指南」（心理沟通/决策咨询类目，安全合规）。\n• 第三层（高毛利实物后端 ¥99–¥299）：在 K 线大盘底部或检疫单末尾，结合用户当前状态推出「物理情绪周边」——如“涨停红运手串 / 防画饼桌面摆件 / NFC 碰一碰每日大盘能量牌”，走正规电商发货，彻底绕开虚拟支付限制！`,
+      },
+    ],
   },
 ];
 
 export default function TrafficStudio() {
-  const [platform, setPlatform] = useState('xhs');
-  const [copiedId, setCopiedId] = useState('');
+  const [active, setActive] = useState('video');
+  const [copiedKey, setCopiedKey] = useState('');
 
-  const copyText = (id, text) => {
+  const current = PLAYBOOKS.find((p) => p.id === active) || PLAYBOOKS[0];
+
+  const copyBody = (k, text) => {
     navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(''), 1800);
+    setCopiedKey(k);
+    setTimeout(() => setCopiedKey(''), 1800);
   };
 
   return (
-    <div className="traffic-wrap">
-      <div className="traffic-head">
-        <div>
-          <h2><Flame size={20} color="#ec4899" /> 全平台爆款引流 &amp; 线索工坊</h2>
-          <p>直接复制经过验证的封面结构、前3秒视频分镜与防封号评论区暗号，给版本 A / B 导流</p>
-        </div>
+    <div className="ts-wrap">
+      <div className="ts-head">
+        <h2>2026 非传统爆款流量作战台</h2>
+        <p>彻底抛弃“微商二维码海报 + 评论区扣 111”，改用【产品即短视频 + 毒舌争议截图 + 无码自然搜索】打法。</p>
       </div>
 
-      <div className="platform-tabs">
-        {PLATFORMS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`ptab ${platform === p.id ? 'ptab-active' : ''}`}
-            onClick={() => setPlatform(p.id)}
-          >
-            {p.label}
-          </button>
+      <div className="ts-tabs">
+        {PLAYBOOKS.map((p) => {
+          const Icon = p.icon;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={`ts-tab ${active === p.id ? 'ts-tab-on' : ''}`}
+              onClick={() => setActive(p.id)}
+            >
+              <Icon size={14} /> {p.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ts-summary">{current.summary}</div>
+
+      <div className="ts-cards">
+        {current.cards.map((c, idx) => (
+          <div key={idx} className="ts-card">
+            <div className="ts-card-top">
+              <strong>{c.title}</strong>
+              <button
+                type="button"
+                className="adm-btn"
+                onClick={() => copyBody(`${active}-${idx}`, c.body)}
+              >
+                {copiedKey === `${active}-${idx}` ? <Check size={13} /> : <Copy size={13} />}
+                {copiedKey === `${active}-${idx}` ? '已复制' : '复制'}
+              </button>
+            </div>
+            <pre className="ts-pre">{c.body}</pre>
+          </div>
         ))}
       </div>
-
-      {platform === 'xhs' && (
-        <div className="studio-grid">
-          {XHS_TEMPLATES.map((tpl, idx) => (
-            <div key={idx} className="studio-card">
-              <div className="studio-badge">{tpl.tag}</div>
-              <div className={`xhs-mock-cover ${idx === 0 ? 'cover-purple' : 'cover-gold'}`}>
-                <span className="cover-pill">{tpl.coverTop}</span>
-                <div className="cover-main">{tpl.coverMain}</div>
-                <div className="cover-cards-row">
-                  <div className="mini-tarot">✦</div>
-                  <div className="mini-tarot active">✦</div>
-                  <div className="mini-tarot">✦</div>
-                </div>
-                <div className="cover-sub">{tpl.coverSub}</div>
-              </div>
-              <div className="copy-block">
-                <strong>爆款标题：</strong>{tpl.title}
-              </div>
-              <pre className="copy-pre">{tpl.body}</pre>
-              <button
-                type="button"
-                className="copy-btn"
-                onClick={() => copyText(`xhs-${idx}`, `${tpl.title}\n\n${tpl.body}`)}
-              >
-                {copiedId === `xhs-${idx}` ? <Check size={15} /> : <Copy size={15} />}
-                {copiedId === `xhs-${idx}` ? '已复制完整小红书笔记' : '一键复制标题 + 正文'}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {platform === 'video' && (
-        <div className="studio-grid">
-          {VIDEO_SCRIPTS.map((sc, idx) => (
-            <div key={idx} className="studio-card">
-              <div className="studio-badge"><Video size={13} /> {sc.title}</div>
-              <div className="script-step">
-                <span className="step-tag hot">0-3秒 留存钩子</span>
-                <p>{sc.hook03}</p>
-              </div>
-              <div className="script-step">
-                <span className="step-tag">3-14秒 痛点演示</span>
-                <p>{sc.mid}</p>
-              </div>
-              <div className="script-step">
-                <span className="step-tag cta">14-20秒 导流转化</span>
-                <p>{sc.cta}</p>
-              </div>
-              <button
-                type="button"
-                className="copy-btn"
-                onClick={() => copyText(`vid-${idx}`, `${sc.title}\n${sc.hook03}\n${sc.mid}\n${sc.cta}`)}
-              >
-                {copiedId === `vid-${idx}` ? <Check size={15} /> : <Copy size={15} />}
-                {copiedId === `vid-${idx}` ? '已复制短视频分镜脚本' : '一键复制拍摄脚本'}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {platform === 'comment' && (
-        <div className="studio-grid">
-          {COMMENT_HOOKS.map((ch, idx) => (
-            <div key={idx} className="studio-card">
-              <div className="studio-badge"><MessageSquareQuote size={13} /> {ch.scene}</div>
-              <p className="hook-quote">{ch.text}</p>
-              <button
-                type="button"
-                className="copy-btn"
-                onClick={() => copyText(`cm-${idx}`, ch.text)}
-              >
-                {copiedId === `cm-${idx}` ? <Check size={15} /> : <Copy size={15} />}
-                {copiedId === `cm-${idx}` ? '已复制安全引流话术' : '复制话术'}
-              </button>
-            </div>
-          ))}
-          <div className="studio-card tip-card">
-            <div className="studio-badge"><Sparkles size={13} /> 起号实操铁律</div>
-            <ul className="tip-list">
-              <li>永远不要在正文/封面放二维码或“算命/占卜/转运”字样，全部用<strong>心理测试/决策参谋/能量卡片</strong>替代。</li>
-              <li>第一波种子流量优先用本工具生成的 <strong>3:4 高清海报</strong> 当小红书配图，真实感远高于纯网图。</li>
-              <li>每天记录「AB 数据看板」，哪条话术带来的 <strong>付费墙点击率</strong> 最高，就把全部矩阵号切到那条线。</li>
-            </ul>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

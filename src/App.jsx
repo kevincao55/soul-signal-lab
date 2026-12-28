@@ -2,60 +2,64 @@ import React, { useMemo, useState } from 'react';
 import {
   Volume2,
   VolumeX,
+  TrendingUp,
+  ScanLine,
   Flame,
   BarChart3,
   Settings,
   ArrowLeft,
   Copy,
   Check,
-  Sparkles,
-  Compass,
 } from 'lucide-react';
-import VersionA from './components/VersionA';
-import VersionB from './components/VersionB';
+import LifeKLine from './components/LifeKLine';
+import ChatForensics from './components/ChatForensics';
 import AnalyticsBoard from './components/AnalyticsBoard';
 import TrafficStudio from './components/TrafficStudio';
 import { getTelemetry, resetTelemetry } from './utils/telemetry';
 import { getLlmConfig, saveLlmConfig } from './utils/aiEngine';
-import {
-  decodePairPayload,
-  getPrivateConfig,
-  savePrivateConfig,
-  buildShareUrl,
-} from './utils/relayEngine';
+import { decodeVsPayload } from './utils/klineEngine';
 import { isSoundEnabled, setSoundEnabled, playTap } from './utils/soundFx';
 
-function readUrlState() {
+function readInitialUrl() {
   const params = new URLSearchParams(window.location.search);
   const isAdmin = params.get('admin') === '1';
-  const v = params.get('v') === 'wealth' ? 'wealth' : 'love';
-  const partnerData = decodePairPayload(params.get('pair'));
-  return { isAdmin, v, partnerData };
+  const vRaw = params.get('v');
+  const activeTab =
+    vRaw === 'forensics' || vRaw === 'love' || vRaw === 'chat' ? 'forensics' : 'kline';
+  const vsPartner = decodeVsPayload(params.get('vs'));
+  return { isAdmin, activeTab, vsPartner };
+}
+
+function buildDirectLink(vKey) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('admin');
+  url.searchParams.delete('vs');
+  url.searchParams.set('v', vKey);
+  return url.toString();
 }
 
 export default function App() {
-  const initial = useMemo(() => readUrlState(), []);
+  const initial = useMemo(() => readInitialUrl(), []);
   const [adminMode, setAdminMode] = useState(initial.isAdmin);
-  const [adminTab, setAdminTab] = useState('traffic'); // traffic | stats | config
-  const [version, setVersion] = useState(initial.v); // love | wealth
-  const [partnerData, setPartnerData] = useState(initial.partnerData);
+  const [adminTab, setAdminTab] = useState('traffic');
+  const [activeTab, setActiveTab] = useState(initial.activeTab); // kline | forensics
+  const [vsPartner] = useState(initial.vsPartner);
   const [telemetry, setTelemetry] = useState(() => getTelemetry());
   const [muted, setMuted] = useState(!isSoundEnabled());
 
   const [llmCfg, setLlmCfg] = useState(() => getLlmConfig());
-  const [privateCfg, setPrivateCfg] = useState(() => getPrivateConfig());
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState('');
 
-  const switchVersion = (nextV) => {
+  const switchTab = (next) => {
+    if (next === activeTab) return;
     playTap();
-    setVersion(nextV);
-    setPartnerData(null);
+    setActiveTab(next);
     const url = new URL(window.location.href);
     url.searchParams.delete('admin');
-    url.searchParams.delete('pair');
-    url.searchParams.set('v', nextV);
+    url.searchParams.set('v', next);
     window.history.replaceState({}, '', url.toString());
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleSound = () => {
@@ -72,53 +76,43 @@ export default function App() {
     window.history.replaceState({}, '', url.toString());
   };
 
-  const handleSaveSettings = () => {
-    saveLlmConfig(llmCfg);
-    savePrivateConfig(privateCfg);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
-  };
-
   const copyDistLink = (vKey) => {
-    const u = buildShareUrl(vKey);
-    navigator.clipboard?.writeText(u);
+    navigator.clipboard?.writeText(buildDirectLink(vKey));
     setCopiedUrl(vKey);
     setTimeout(() => setCopiedUrl(''), 1800);
   };
 
   if (adminMode) {
-    const loveLink = buildShareUrl('love');
-    const wealthLink = buildShareUrl('wealth');
     return (
       <div className="admin-shell">
         <header className="admin-topbar">
           <div className="admin-brand">
-            <button type="button" className="btn-outline" onClick={exitAdmin}>
-              <ArrowLeft size={15} /> 返回纯净 C 端页面
+            <button type="button" className="adm-btn" onClick={exitAdmin}>
+              <ArrowLeft size={15} /> 返回纯净 C 端
             </button>
-            <strong>运营后台（仅限 `?admin=1` 访问）</strong>
+            <strong>K-FATE LAB 2026 增长与数据后台</strong>
           </div>
           <nav className="admin-nav">
             <button
               type="button"
-              className={`ptab ${adminTab === 'traffic' ? 'ptab-active' : ''}`}
+              className={`adm-tab ${adminTab === 'traffic' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('traffic')}
             >
-              <Flame size={14} /> 全平台引流工坊
+              <Flame size={14} /> 2026 非传统流量引擎
             </button>
             <button
               type="button"
-              className={`ptab ${adminTab === 'stats' ? 'ptab-active' : ''}`}
+              className={`adm-tab ${adminTab === 'stats' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('stats')}
             >
-              <BarChart3 size={14} /> AB 数据看板
+              <BarChart3 size={14} /> 双引擎数据漏斗
             </button>
             <button
               type="button"
-              className={`ptab ${adminTab === 'config' ? 'ptab-active' : ''}`}
+              className={`adm-tab ${adminTab === 'config' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('config')}
             >
-              <Settings size={14} /> 私域与模型配置
+              <Settings size={14} /> 实时大模型 API
             </button>
           </nav>
         </header>
@@ -126,19 +120,19 @@ export default function App() {
         <main className="admin-main">
           <div className="dist-links-bar">
             <div className="dist-item">
-              <span className="dist-tag a">版本 A · 恋爱合盘独立投放链</span>
-              <code>{loveLink}</code>
-              <button type="button" className="btn-outline" onClick={() => copyDistLink('love')}>
-                {copiedUrl === 'love' ? <Check size={14} /> : <Copy size={14} />}
-                {copiedUrl === 'love' ? '已复制' : '复制'}
+              <span className="dist-tag k">引擎 A · K线人生大盘独立入口</span>
+              <code>{buildDirectLink('kline')}</code>
+              <button type="button" className="adm-btn" onClick={() => copyDistLink('kline')}>
+                {copiedUrl === 'kline' ? <Check size={14} /> : <Copy size={14} />}
+                {copiedUrl === 'kline' ? '已复制' : '复制'}
               </button>
             </div>
             <div className="dist-item">
-              <span className="dist-tag b">版本 B · 黑金国潮独立投放链</span>
-              <code>{wealthLink}</code>
-              <button type="button" className="btn-outline" onClick={() => copyDistLink('wealth')}>
-                {copiedUrl === 'wealth' ? <Check size={14} /> : <Copy size={14} />}
-                {copiedUrl === 'wealth' ? '已复制' : '复制'}
+              <span className="dist-tag f">引擎 B · AI 毒舌聊天显微镜入口</span>
+              <code>{buildDirectLink('forensics')}</code>
+              <button type="button" className="adm-btn" onClick={() => copyDistLink('forensics')}>
+                {copiedUrl === 'forensics' ? <Check size={14} /> : <Copy size={14} />}
+                {copiedUrl === 'forensics' ? '已复制' : '复制'}
               </button>
             </div>
           </div>
@@ -152,29 +146,10 @@ export default function App() {
           )}
           {adminTab === 'config' && (
             <div className="config-panel">
-              <h3>私域承接配置（展示在结果页底部）</h3>
-              <div className="cfg-form">
-                <label>主理人微信号 / 企微号</label>
-                <input
-                  type="text"
-                  value={privateCfg.wechatId}
-                  onChange={(e) => setPrivateCfg({ ...privateCfg, wechatId: e.target.value })}
-                />
-                <label>通过暗号（如：共振 / 参谋）</label>
-                <input
-                  type="text"
-                  value={privateCfg.keyword}
-                  onChange={(e) => setPrivateCfg({ ...privateCfg, keyword: e.target.value })}
-                />
-                <label>私域承接利益点标题</label>
-                <input
-                  type="text"
-                  value={privateCfg.ctaTitle}
-                  onChange={(e) => setPrivateCfg({ ...privateCfg, ctaTitle: e.target.value })}
-                />
-              </div>
-
-              <h3 style={{ marginTop: 22 }}>大模型 API 配置（可选，不填默认用内置引擎）</h3>
+              <h3>接入真实大模型 API（可选，支持 DeepSeek / OpenAI 兼容接口）</h3>
+              <p className="cfg-note">
+                不填 API Key 时默认使用内置动态中文语义显微镜引擎（零延迟、零成本）；填入 DeepSeek Key 后，聊天法医会直接调用真实大模型生成逐句毒舌拆解。
+              </p>
               <div className="cfg-form">
                 <label>API Base URL</label>
                 <input
@@ -198,9 +173,17 @@ export default function App() {
                   placeholder="sk-..."
                 />
               </div>
-
-              <button type="button" className="save-admin-btn" onClick={handleSaveSettings}>
-                {savedNotice ? '✓ 已保存到本地' : '保存全部运营配置'}
+              <button
+                type="button"
+                className="vbtn vbtn-primary"
+                style={{ marginTop: 14 }}
+                onClick={() => {
+                  saveLlmConfig(llmCfg);
+                  setSavedNotice(true);
+                  setTimeout(() => setSavedNotice(false), 1800);
+                }}
+              >
+                {savedNotice ? '✓ 已保存到本地' : '保存模型配置'}
               </button>
             </div>
           )}
@@ -210,44 +193,52 @@ export default function App() {
   }
 
   return (
-    <div className={`c-end-viewport ${version === 'love' ? 'bg-ambient-love' : 'bg-ambient-wealth'}`}>
-      <div className="c-end-canvas">
-        <div className="floating-c-nav">
-          <div className="c-switch-pill">
-            <button
-              type="button"
-              className={version === 'love' ? 'c-sw-active-a' : ''}
-              onClick={() => switchVersion('love')}
-            >
-              <Sparkles size={12} /> 缘分共振
-            </button>
-            <button
-              type="button"
-              className={version === 'wealth' ? 'c-sw-active-b' : ''}
-              onClick={() => switchVersion('wealth')}
-            >
-              <Compass size={12} /> 黑金问策
-            </button>
+    <div className="app-viewport">
+      <div className="app-frame">
+        {/* Ultra-minimal Native Top Bar */}
+        <div className="native-topbar">
+          <div className="brand-mark">
+            <span className={`brand-pulse ${activeTab === 'kline' ? 'pulse-red' : 'pulse-acid'}`} />
+            <span>K-FATE LAB</span>
           </div>
-
-          <button type="button" className="c-sound-btn" onClick={toggleSound} title="音效开关">
+          <button
+            type="button"
+            className="mute-circle"
+            onClick={toggleSound}
+            aria-label="声音开关"
+          >
             {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
           </button>
         </div>
 
-        {version === 'love' ? (
-          <VersionA
-            key="love"
-            partnerData={partnerData}
-            onTelemetryChange={setTelemetry}
-          />
-        ) : (
-          <VersionB
-            key="wealth"
-            partnerData={partnerData}
-            onTelemetryChange={setTelemetry}
-          />
-        )}
+        {/* Active Module Container with Smooth Fade-Slide Key Transition */}
+        <main className="app-content" key={activeTab}>
+          {activeTab === 'kline' ? (
+            <LifeKLine vsPartner={vsPartner} onTelemetryChange={setTelemetry} />
+          ) : (
+            <ChatForensics onTelemetryChange={setTelemetry} />
+          )}
+        </main>
+
+        {/* Native iOS-Style Floating Bottom Dock */}
+        <nav className="floating-dock" aria-label="主导航">
+          <button
+            type="button"
+            className={`dock-item ${activeTab === 'kline' ? 'dock-active-k' : ''}`}
+            onClick={() => switchTab('kline')}
+          >
+            <TrendingUp size={17} />
+            <span>K线人生</span>
+          </button>
+          <button
+            type="button"
+            className={`dock-item ${activeTab === 'forensics' ? 'dock-active-f' : ''}`}
+            onClick={() => switchTab('forensics')}
+          >
+            <ScanLine size={17} />
+            <span>毒舌法医</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

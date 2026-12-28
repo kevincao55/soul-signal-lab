@@ -2,3 +2,4 @@ node_modules
 dist
 .DS_Store
 *.log
+docs/00-玄学项目历史聊天记录与决策沉淀.md
