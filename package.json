@@ -1,12 +1,14 @@
 {
-  "name": "ai-fortune-ab",
+  "name": "xuanxue",
+  "description": "玄学 — AI C端情感合盘与黑金问策双版本项目",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy": "bash deploy.sh"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
