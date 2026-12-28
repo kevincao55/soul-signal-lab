@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { playCandleTick, playTick } from '../utils/soundFx';
 
-// 60fps Retina-DPI Interactive Financial K-Line Canvas
-// Supports: sequential cinematic draw/replay, smooth finger/mouse crosshair scrubbing,
-// A-share Red=Up / Green=Down, MA5 spline, volume histogram, and optional Partner PK overlay.
+// Full-bleed minimalist 60fps Retina K-Line Canvas
+// Designed around Figure-Ground contrast & Direct Manipulation:
+// Zero visual noise, glowing A-share candles (Red=UP, Green=DOWN), 3 spotlight callouts, magnetic scrub crosshair.
 
 export default function KLineChartCanvas({
   candles,
@@ -16,17 +16,16 @@ export default function KLineChartCanvas({
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const [visibleCount, setVisibleCount] = useState(candles.length);
-  const [size, setSize] = useState({ w: 360, h: 270 });
+  const [size, setSize] = useState({ w: 380, h: 318 });
   const lastScrubIdxRef = useRef(selectedIdx);
   const animRef = useRef(null);
 
-  // Measure responsive container cleanly
   useEffect(() => {
     const updateSize = () => {
       if (!wrapRef.current) return;
       const rect = wrapRef.current.getBoundingClientRect();
       if (rect.width > 0) {
-        setSize({ w: Math.round(rect.width), h: 276 });
+        setSize({ w: Math.round(rect.width), h: 318 });
       }
     };
     updateSize();
@@ -34,18 +33,16 @@ export default function KLineChartCanvas({
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  // Cinematic 60fps sequential draw animation whenever candles or replaySignal changes
   useEffect(() => {
     if (animRef.current) cancelAnimationFrame(animRef.current);
     const total = candles.length;
     const isSlowReplay = replaySignal > 0;
-    const durationMs = isSlowReplay ? 3600 : 620;
+    const durationMs = isSlowReplay ? 3800 : 880;
     const start = performance.now();
     let lastDrawn = 0;
 
     const tick = (now) => {
       const t = Math.min(1, (now - start) / durationMs);
-      // Ease-out cubic for quick mode, smooth linear-ish for dramatic replay
       const eased = isSlowReplay ? t : 1 - (1 - t) ** 3;
       const count = Math.max(1, Math.round(eased * total));
 
@@ -53,10 +50,14 @@ export default function KLineChartCanvas({
         lastDrawn = count;
         setVisibleCount(count);
         const cur = candles[count - 1];
-        if (isSlowReplay && cur) {
-          onSelectIdx(count - 1);
-          onReplayProgress?.(cur, count < total);
-          playCandleTick(cur.isUp, cur.close / 100);
+        if (cur) {
+          if (isSlowReplay) {
+            onSelectIdx(count - 1);
+            onReplayProgress?.(cur, count < total);
+            playCandleTick(cur.isUp, cur.close / 100);
+          } else if (count % 4 === 0) {
+            playCandleTick(cur.isUp, cur.close / 100);
+          }
         }
       }
 
@@ -76,7 +77,6 @@ export default function KLineChartCanvas({
     };
   }, [candles, replaySignal]);
 
-  // Paint Retina Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !candles.length) return;
@@ -86,43 +86,40 @@ export default function KLineChartCanvas({
     canvas.height = h * dpr;
     const ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
-
-    // Clear transparent so dark surface shines
     ctx.clearRect(0, 0, w, h);
 
     const padL = 10;
-    const padR = 38;
-    const padT = 24;
-    const padB = 26;
-    const volH = 38;
+    const padR = 10;
+    const padT = 36;
+    const padB = 28;
+    const volH = 34;
     const plotW = w - padL - padR;
-    const plotH = h - padT - padB - volH - 8;
+    const plotH = h - padT - padB - volH - 12;
     const stepX = plotW / candles.length;
     const mapX = (i) => padL + i * stepX + stepX / 2;
     const mapY = (val) => padT + ((100 - val) / 100) * plotH;
 
-    // 1. Hairline horizontal grid + right Y-axis labels
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+    // 1. Ultra-subtle minimalist horizontal hairlines (only 3 lines — zero clutter)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
     ctx.lineWidth = 1;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
-    ctx.textAlign = 'left';
-    [85, 65, 45, 25].forEach((val) => {
+    [80, 50, 20].forEach((val) => {
       const y = Math.round(mapY(val)) + 0.5;
       ctx.beginPath();
       ctx.moveTo(padL, y);
-      ctx.lineTo(w - padR + 4, y);
+      ctx.lineTo(w - padR, y);
       ctx.stroke();
-      ctx.fillText(String(val), w - padR + 8, y + 3);
     });
 
     const drawn = candles.slice(0, visibleCount);
+    if (!drawn.length) return;
 
-    // 2. Subtle area fill under MA5 curve
+    // 2. Ambient luminous gradient under MA5 curve
     if (drawn.length > 1) {
+      const active = drawn[Math.min(selectedIdx, drawn.length - 1)] || drawn[drawn.length - 1];
+      const glowRgb = active.isUp ? '255, 69, 87' : '0, 208, 132';
       const areaGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-      areaGrad.addColorStop(0, 'rgba(255, 69, 87, 0.14)');
-      areaGrad.addColorStop(1, 'rgba(255, 69, 87, 0)');
+      areaGrad.addColorStop(0, `rgba(${glowRgb}, 0.16)`);
+      areaGrad.addColorStop(1, `rgba(${glowRgb}, 0)`);
       ctx.beginPath();
       drawn.forEach((c, i) => {
         const x = mapX(i);
@@ -137,25 +134,24 @@ export default function KLineChartCanvas({
       ctx.fill();
     }
 
-    // 3. Volume bars (bottom pane)
+    // 3. Subtle volume bars at bottom
     const volBaseY = h - padB;
     drawn.forEach((c, i) => {
       const x = mapX(i);
       const barH = Math.max(3, (c.volume / 115) * volH);
-      const bw = Math.max(3, stepX * 0.55);
-      ctx.fillStyle = c.isUp ? 'rgba(255, 69, 87, 0.28)' : 'rgba(0, 208, 132, 0.28)';
+      const bw = Math.max(3, stepX * 0.48);
+      const isSelected = i === selectedIdx;
+      ctx.fillStyle = c.isUp
+        ? isSelected
+          ? 'rgba(255, 69, 87, 0.72)'
+          : 'rgba(255, 69, 87, 0.18)'
+        : isSelected
+        ? 'rgba(0, 208, 132, 0.72)'
+        : 'rgba(0, 208, 132, 0.18)';
       ctx.fillRect(x - bw / 2, volBaseY - barH, bw, barH);
     });
 
-    // 4. Current year (2026) subtle vertical spotlight
-    const curIdx = drawn.findIndex((c) => c.isCurrent);
-    if (curIdx >= 0) {
-      const cx = mapX(curIdx);
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
-      ctx.fillRect(cx - stepX * 0.55, padT - 6, stepX * 1.1, plotH + volH + 14);
-    }
-
-    // 5. Candlesticks (A-share Red=Up, Green=Down)
+    // 4. Candlesticks with active spotlight & soft dim on non-selected candles during scrub
     drawn.forEach((c, i) => {
       const x = mapX(i);
       const color = c.isUp ? '#FF4557' : '#00D084';
@@ -163,7 +159,8 @@ export default function KLineChartCanvas({
 
       // Wick
       ctx.strokeStyle = color;
-      ctx.lineWidth = isActive ? 2 : 1.3;
+      ctx.globalAlpha = isActive ? 1 : 0.85;
+      ctx.lineWidth = isActive ? 2.2 : 1.3;
       ctx.beginPath();
       ctx.moveTo(x, mapY(c.high));
       ctx.lineTo(x, mapY(c.low));
@@ -173,48 +170,26 @@ export default function KLineChartCanvas({
       const yO = mapY(c.open);
       const yC = mapY(c.close);
       const top = Math.min(yO, yC);
-      const bh = Math.max(2.5, Math.abs(yC - yO));
-      const bw = Math.max(4, stepX * 0.62);
+      const bh = Math.max(3, Math.abs(yC - yO));
+      const bw = Math.max(4.5, stepX * 0.58);
 
       if (isActive) {
         ctx.shadowColor = color;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 16;
       }
       ctx.fillStyle = color;
       ctx.fillRect(x - bw / 2, top, bw, bh);
       ctx.shadowBlur = 0;
-
-      // Key inflection badges (2026 / 主升浪 / 黄金坑)
-      if (c.eventBadge) {
-        const badgeY = c.isUp ? Math.max(13, mapY(c.high) - 10) : Math.min(padT + plotH - 4, mapY(c.low) + 13);
-        ctx.font = '700 9.5px -apple-system, "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = c.isCurrent ? '#FBBF24' : c.isUp ? '#FF8A95' : '#5EEAD4';
-        ctx.fillText(c.eventBadge, x, badgeY);
-      }
+      ctx.globalAlpha = 1;
     });
 
-    // 6. MA5 smooth line
-    if (drawn.length > 1) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      drawn.forEach((c, i) => {
-        const x = mapX(i);
-        const y = mapY(c.ma5);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    }
-
-    // 7. Optional Dual-Player PK Overlay Line (Amber luminous curve)
+    // 5. Partner PK Overlay Line (if active)
     if (vsData && drawn.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 2.2;
-      ctx.shadowColor = 'rgba(251, 191, 36, 0.55)';
-      ctx.shadowBlur = 8;
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = 'rgba(251, 191, 36, 0.5)';
+      ctx.shadowBlur = 10;
       ctx.beginPath();
       let started = false;
       drawn.forEach((c, i) => {
@@ -233,18 +208,39 @@ export default function KLineChartCanvas({
       ctx.restore();
     }
 
-    // 8. X-axis year/age labels
-    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    // 6. Floating Spotlight Pills ONLY on max 3 key events (2026 / 黄金坑 / 主升浪)
+    drawn.forEach((c, i) => {
+      if (!c.eventBadge || c.eventBadge === '👑 巅峰顶') return;
+      const x = Math.max(44, Math.min(w - 44, mapX(i)));
+      const y = c.isUp ? Math.max(16, mapY(c.high) - 14) : Math.min(padT + plotH - 6, mapY(c.low) + 16);
+
+      ctx.font = '700 10.5px -apple-system, "PingFang SC", sans-serif';
+      const tw = ctx.measureText(c.eventBadge).width + 12;
+      ctx.fillStyle = c.isCurrent
+        ? 'rgba(251, 191, 36, 0.2)'
+        : c.isUp
+        ? 'rgba(255, 69, 87, 0.22)'
+        : 'rgba(0, 208, 132, 0.2)';
+      ctx.beginPath();
+      ctx.roundRect(x - tw / 2, y - 10, tw, 18, 9);
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = c.isCurrent ? '#FDE68A' : c.isUp ? '#FFA3AC' : '#6EE7B7';
+      ctx.fillText(c.eventBadge, x, y + 3);
+    });
+
+    // 7. Minimal X-axis labels
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
     drawn.forEach((c, i) => {
-      if (i % 5 === 0 || c.isCurrent) {
-        ctx.fillStyle = c.isCurrent ? '#FBBF24' : 'rgba(255,255,255,0.38)';
+      if (i === 0 || i === drawn.length - 1 || c.isCurrent || i % 7 === 0) {
+        ctx.fillStyle = c.isCurrent ? '#FBBF24' : 'rgba(255, 255, 255, 0.3)';
         ctx.fillText(c.isCurrent ? '2026' : `${c.age}岁`, mapX(i), h - 8);
       }
     });
 
-    // 9. Interactive Magnetic Crosshair
+    // 8. Magnetic Crosshair
     if (selectedIdx >= 0 && selectedIdx < drawn.length) {
       const sel = drawn[selectedIdx];
       const sx = Math.round(mapX(selectedIdx)) + 0.5;
@@ -252,55 +248,49 @@ export default function KLineChartCanvas({
 
       ctx.save();
       ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(sx, padT);
+      ctx.moveTo(sx, padT - 12);
       ctx.lineTo(sx, volBaseY);
-      ctx.moveTo(padL, sy);
-      ctx.lineTo(w - padR, sy);
       ctx.stroke();
       ctx.restore();
 
-      // Glowing dot on active close
+      // Glowing beacon ring
+      ctx.fillStyle = sel.isUp ? 'rgba(255, 69, 87, 0.28)' : 'rgba(0, 208, 132, 0.28)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = sel.isUp ? '#FF4557' : '#00D084';
       ctx.beginPath();
       ctx.arc(sx, sy, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
-
-      // Right-axis price pill
-      ctx.fillStyle = sel.isUp ? '#FF4557' : '#00D084';
-      ctx.fillRect(w - padR + 2, sy - 9, 34, 18);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '700 10px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(sel.close.toFixed(0), w - padR + 19, sy + 3.5);
     }
   }, [candles, visibleCount, selectedIdx, size, vsData]);
 
-  // Smooth touch & pointer scrubbing handler
   const handlePointer = (clientX) => {
     if (!canvasRef.current || !candles.length) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const padL = 10;
-    const padR = 38;
+    const padR = 10;
     const plotW = rect.width - padL - padR;
     const relX = Math.max(0, Math.min(plotW, clientX - rect.left - padL));
     const idx = Math.min(candles.length - 1, Math.max(0, Math.floor((relX / plotW) * candles.length)));
     if (idx !== lastScrubIdxRef.current) {
       lastScrubIdxRef.current = idx;
       onSelectIdx(idx);
-      playTick(760 + (candles[idx].close / 100) * 320);
+      playTick(740 + (candles[idx].close / 100) * 360);
     }
   };
 
   return (
     <div
       ref={wrapRef}
-      className="kline-canvas-wrap"
+      className="kline-hero-canvas"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture?.(e.pointerId);
         handlePointer(e.clientX);
@@ -315,7 +305,6 @@ export default function KLineChartCanvas({
         ref={canvasRef}
         style={{ width: size.w, height: size.h, display: 'block', touchAction: 'none' }}
       />
-      <div className="kline-scrub-hint">← 左右滑动 K 线查看每一年批注 →</div>
     </div>
   );
 }
