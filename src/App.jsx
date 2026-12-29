@@ -1,875 +1,815 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Volume2,
   VolumeX,
   Sparkles,
-  Camera,
-  Gift,
+  Smartphone,
   ShoppingBag,
+  Users,
+  Share2,
+  Download,
   Copy,
   Check,
-  Download,
+  Send,
+  RotateCcw,
+  ShieldCheck,
   X,
-  ArrowLeft,
-  Flame,
-  BarChart3,
-  Heart,
-  Eye,
-  Ticket,
+  ExternalLink,
 } from 'lucide-react';
-import GuardianToyArt from './components/GuardianToyArt';
-import ConfettiBurst from './components/ConfettiBurst';
-import TrafficStudio from './components/TrafficStudio';
-import AnalyticsBoard from './components/AnalyticsBoard';
+import CrystalVisual from './components/CrystalVisual';
+import AdminConsole from './components/AdminConsole';
 import {
-  GUARDIANS,
-  LIVE_DANMAKU,
-  generateTrayBoxes,
-  getCollection,
-  addToCollection,
-  getTickets,
-  saveTickets,
-  computeBestieSynergy,
-  encodePetShare,
-  decodePetShare,
-} from './utils/luckboxEngine';
-import { renderPolaroidCard } from './utils/polaroidExporter';
+  GOALS,
+  CRYSTAL_SKUS,
+  diagnoseCrystalMatch,
+  computePairCrystal,
+  getTodayNfcReading,
+  askNfcCompanion,
+  getStoreConfig,
+  saveLead,
+  encodePayload,
+  decodePayload,
+} from './utils/crystalEngine';
+import { renderCrystalEditorialCard } from './utils/editorialExporter';
 import { getTelemetry, resetTelemetry, trackEvent } from './utils/telemetry';
 import {
   isSoundEnabled,
   setSoundEnabled,
-  playPop,
-  playBoxShake,
-  playZipTick,
-  playBoing,
-  playUnboxFanfare,
+  playGlassTap,
+  playNfcWake,
+  playCrystalReveal,
 } from './utils/soundFx';
 
-function readUrlParams() {
+const YEARS = Array.from({ length: 42 }, (_, i) => 1969 + i);
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const WRIST_SIZES = ['14cm (偏细)', '15cm (标准女款)', '16cm (微松)', '17cm (男款/宽松)'];
+
+function readInitialRoute() {
   const params = new URLSearchParams(window.location.search);
   const isAdmin = params.get('admin') === '1';
-  const friendPet = decodePetShare(params.get('pet')); // { id, n }
-  return { isAdmin, friendPet };
+  const isNfc = params.get('nfc') === '1';
+  const nfcData = isNfc
+    ? {
+        el: params.get('el') || '水',
+        code: params.get('code') || 'NO.0842',
+        name: params.get('name') || '有缘人',
+      }
+    : null;
+  const pairInvite = decodePayload(params.get('pair')); // { el, n }
+  return { isAdmin, nfcData, pairInvite };
 }
 
 export default function App() {
-  const initial = useMemo(() => readUrlParams(), []);
+  const initial = useMemo(() => readInitialRoute(), []);
   const [adminMode, setAdminMode] = useState(initial.isAdmin);
-  const [adminTab, setAdminTab] = useState('traffic');
+  const [nfcSession, setNfcSession] = useState(initial.nfcData); // non-null -> Post-Purchase NFC Sanctuary!
   const [telemetry, setTelemetry] = useState(() => getTelemetry());
-
   const [muted, setMuted] = useState(!isSoundEnabled());
-  const [stage, setStage] = useState('shelf'); // shelf | unbox | pet
-  const [boxes, setBoxes] = useState(() => generateTrayBoxes());
-  const [selectedBox, setSelectedBox] = useState(null);
-  const [collection, setCollection] = useState(() => getCollection());
-  const [tickets, setTickets] = useState(() => getTickets());
+  const storeCfg = useMemo(() => getStoreConfig(), [adminMode]);
 
-  // Live Danmaku rotation
-  const [danmakuIdx, setDanmakuIdx] = useState(0);
+  // Pre-Purchase Paid Traffic Funnel State
+  const [stage, setStage] = useState('entry'); // entry | scanning | result
+  const [birth, setBirth] = useState({ year: 2000, month: 6, day: 18 });
+  const [goalId, setGoalId] = useState('wealth');
+  const [diag, setDiag] = useState(null);
+  const [nfcRippling, setNfcRippling] = useState(false);
+  const [nfcToast, setNfcToast] = useState(false);
 
-  // Stage 2: Shake & Drag-Zipper state
-  const [shaking, setShaking] = useState(false);
-  const [clueShown, setClueShown] = useState(false);
-  const [excludedName, setExcludedName] = useState('');
-  const [zipPct, setZipPct] = useState(0);
-  const zipTrackRef = useRef(null);
-  const lastZipTickRef = useRef(0);
-  const [confettiSignal, setConfettiSignal] = useState(0);
-
-  // Stage 3: Living Interactive Guardian Pet state
-  const [activeGuardian, setActiveGuardian] = useState(null);
-  const [petMood, setPetMood] = useState('idle'); // idle | poked | happy
-  const [luckScore, setLuckScore] = useState(84);
-  const [speechText, setSpeechText] = useState('');
-  const [pokeCount, setPokeCount] = useState(0);
-  const [floatingHearts, setFloatingHearts] = useState([]);
-
-  // Sheets: null | 'polaroid' | 'tickets' | 'merch' | 'gallery'
-  const [activeSheet, setActiveSheet] = useState(null);
-  const [polaroidUrl, setPolaroidUrl] = useState('');
+  // Conversion & Viral Sheets
+  const [activeSheet, setActiveSheet] = useState(null); // null | 'order' | 'nfc_demo' | 'editorial' | 'pair'
+  const [editorialImg, setEditorialImg] = useState('');
+  const [wristSize, setWristSize] = useState(WRIST_SIZES[1]);
+  const [contactInput, setContactInput] = useState('');
+  const [orderSubmitted, setOrderSubmitted] = useState(false);
   const [myNick, setMyNick] = useState('');
   const [copiedId, setCopiedId] = useState('');
-  const [merchOrdered, setMerchOrdered] = useState(false);
 
-  const friendGuardian = useMemo(() => {
-    if (!initial.friendPet?.id) return null;
-    return GUARDIANS.find((g) => g.id === initial.friendPet.id) || null;
-  }, [initial.friendPet]);
+  // Post-Purchase NFC Sanctuary AI Companion Chat
+  const [nfcMsgs, setNfcMsgs] = useState([]);
+  const [nfcInput, setNfcInput] = useState('');
+  const [nfcSending, setNfcSending] = useState(false);
 
-  const bestieSynergy = useMemo(() => {
-    if (!activeGuardian || !friendGuardian) return null;
-    return computeBestieSynergy(activeGuardian, friendGuardian);
-  }, [activeGuardian, friendGuardian]);
+  const previewSku = useMemo(() => {
+    const g = GOALS.find((x) => x.id === goalId) || GOALS[0];
+    return CRYSTAL_SKUS[g.preferredElem] || CRYSTAL_SKUS.水;
+  }, [goalId]);
+
+  const pairData = useMemo(() => {
+    if (!diag || !initial.pairInvite) return null;
+    return computePairCrystal(diag, initial.pairInvite);
+  }, [diag, initial.pairInvite]);
 
   useEffect(() => {
-    const t = trackEvent('A', 'views', friendGuardian ? 'from_bestie_pet' : 'luckbox_open');
+    const t = trackEvent(
+      'A',
+      'views',
+      initial.nfcData
+        ? `nfc_wake_${initial.nfcData.code}`
+        : initial.pairInvite
+        ? 'pair_crystal_invite'
+        : 'ad_landing_open'
+    );
     setTelemetry(t);
-    const timer = setInterval(() => {
-      setDanmakuIdx((i) => (i + 1) % LIVE_DANMAKU.length);
-    }, 3400);
-    return () => clearInterval(timer);
-  }, [friendGuardian]);
+
+    if (initial.nfcData) {
+      playNfcWake();
+      setNfcRippling(true);
+      setTimeout(() => setNfcRippling(false), 1600);
+    }
+  }, [initial.nfcData, initial.pairInvite]);
 
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
     setSoundEnabled(!next);
-    if (!next) playPop(700);
+    if (!next) playGlassTap(960);
   };
 
-  // Pick a blind box from the 6-box Pop Mart shelf
-  const handlePickBox = (box) => {
-    if (box.opened) return;
-    if (tickets <= 0) {
-      playPop(420);
-      setActiveSheet('tickets');
-      const t = trackEvent('B', 'paywallClicks', 'out_of_tickets');
-      setTelemetry(t);
-      return;
-    }
-    playPop(680);
-    setSelectedBox(box);
-    setClueShown(false);
-    setExcludedName('');
-    setZipPct(0);
-    setStage('unbox');
-    const t = trackEvent('A', 'starts', `pick_${box.code}`);
-    setTelemetry(t);
-  };
+  // Run 30s Real Ganzhi -> Crystal Match Diagnosis
+  const handleDiagnose = () => {
+    playGlassTap(1040);
+    setStage('scanning');
+    setOrderSubmitted(false);
+    const tStart = trackEvent('A', 'starts', `goal_${goalId}_${birth.year}`);
+    setTelemetry(tStart);
 
-  // Interactive Shake-to-Guess!
-  const handleShakeBox = () => {
-    if (shaking) return;
-    playBoxShake();
-    setShaking(true);
-    setClueShown(true);
-    setTimeout(() => setShaking(false), 520);
-  };
-
-  // Pop Mart "透视排除卡" (eliminates 1 wrong guardian)
-  const handleUseHintCard = () => {
-    if (!selectedBox || excludedName) return;
-    playPop(820);
-    const others = GUARDIANS.filter((g) => g.id !== selectedBox.guardian.id);
-    const picked = others[Math.floor(Math.random() * others.length)];
-    setExcludedName(picked.name);
-  };
-
-  // Unbox Completion!
-  const completeUnbox = () => {
-    if (!selectedBox) return;
-    const g = selectedBox.guardian;
-    playUnboxFanfare(g.isSecret);
-    setConfettiSignal((n) => n + 1);
-
-    const nextTickets = Math.max(0, tickets - 1);
-    setTickets(nextTickets);
-    saveTickets(nextTickets);
-
-    const nextCol = addToCollection(g.id);
-    setCollection(nextCol);
-
-    setBoxes((prev) =>
-      prev.map((b) => (b.slot === selectedBox.slot ? { ...b, opened: true } : b))
-    );
-
-    setActiveGuardian(g);
-    setLuckScore(g.isSecret ? 99 : 82 + Math.floor(Math.random() * 8));
-    setSpeechText(g.pokeLines[0]);
-    setPetMood('happy');
-    setPokeCount(0);
-    setMerchOrdered(false);
-    setStage('pet');
-
-    setTimeout(() => setPetMood('idle'), 900);
-    const t = trackEvent('A', 'completes', `unbox_${g.id}_${g.rarity}`);
-    setTelemetry(t);
-  };
-
-  // Draggable Zipper Tear Physics!
-  const handleZipPointer = (clientX) => {
-    const track = zipTrackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-    setZipPct(pct);
-    if (Math.abs(pct - lastZipTickRef.current) > 10) {
-      lastZipTickRef.current = pct;
-      playZipTick(pct / 100);
-    }
-    if (pct >= 84) {
-      completeUnbox();
-    }
-  };
-
-  const handleQuickZipTap = () => {
-    if (zipPct > 15) return;
-    let p = 0;
-    const iv = setInterval(() => {
-      p += 18;
-      setZipPct(Math.min(100, p));
-      playZipTick(p / 100);
-      if (p >= 90) {
-        clearInterval(iv);
-        completeUnbox();
-      }
-    }, 45);
-  };
-
-  // Interactive Poke / Petting with Q-Elastic Squish + Floating Hearts!
-  const handlePokeGuardian = () => {
-    if (!activeGuardian) return;
-    playBoing();
-    const nextCount = pokeCount + 1;
-    setPokeCount(nextCount);
-    setPetMood('poked');
-    setSpeechText(activeGuardian.pokeLines[nextCount % activeGuardian.pokeLines.length]);
-
-    const id = Date.now() + Math.random();
-    const emoji = ['💖', '✨', '🍀', '🧋', '⭐'][nextCount % 5];
-    const offsetX = (Math.random() - 0.5) * 110;
-    setFloatingHearts((prev) => [...prev.slice(-6), { id, emoji, offsetX }]);
+    const res = diagnoseCrystalMatch({ ...birth, goalId });
     setTimeout(() => {
-      setFloatingHearts((prev) => prev.filter((h) => h.id !== id));
-    }, 900);
-    setTimeout(() => setPetMood('idle'), 360);
+      playCrystalReveal();
+      setDiag(res);
+      setStage('result');
+      const tDone = trackEvent('A', 'completes', `sku_${res.sku.skuId}_${res.sku.element}`);
+      setTelemetry(tDone);
+    }, 1050);
+  };
 
-    const t = trackEvent('B', 'aiFollowups', `poke_${activeGuardian.id}`);
+  // KILLER CONVERSION DEMO: Let prospect feel the physical NFC Tap BEFORE buying!
+  const handleSimulateNfcTap = () => {
+    if (!diag) return;
+    playNfcWake();
+    setNfcRippling(true);
+    setNfcToast(true);
+    const t = trackEvent('A', 'shareClicks', `sim_nfc_${diag.sku.skuId}`);
+    setTelemetry(t);
+
+    setTimeout(() => setNfcRippling(false), 1300);
+    setTimeout(() => {
+      setNfcToast(false);
+      setNfcMsgs([
+        {
+          role: 'ai',
+          text: `NFC 芯片感应成功（${diag.serialNo}）。我是你手腕上的「${diag.sku.name.split(' · ')[0]}」数字守护灵——每天轻碰一下手机，就能领取今日磁场指引、随时向我倾诉心事。`,
+        },
+      ]);
+      setActiveSheet('nfc_demo');
+    }, 850);
+  };
+
+  const handleOpenEditorial = () => {
+    if (!diag) return;
+    playGlassTap(1080);
+    setEditorialImg(renderCrystalEditorialCard(diag, pairData));
+    setActiveSheet('editorial');
+    const t = trackEvent('A', 'shareClicks', 'export_editorial_card');
     setTelemetry(t);
   };
 
-  // Feed Lucky Candy -> Boosts Luck Score up to 99% & Unlocks Halo Crown!
-  const handleFeedCandy = () => {
-    if (!activeGuardian) return;
-    playPop(920);
-    setPetMood('happy');
-    setLuckScore((s) => {
-      const next = Math.min(99, s + 6);
-      if (next >= 99) {
-        playUnboxFanfare(true);
-        setSpeechText('欧气值 99% MAX 啦！已为你戴上今日欧皇光环👑 许个愿吧～');
-      } else {
-        setSpeechText(`嚼嚼嚼🍬 好吃！今日欧气值飙升到 ${next}% 啦～`);
-      }
-      return next;
-    });
-    setTimeout(() => setPetMood('idle'), 650);
-  };
-
-  // Open Y2K Polaroid Sheet
-  const handleOpenPolaroid = () => {
-    if (!activeGuardian) return;
-    playPop(780);
-    const url = renderPolaroidCard({
-      guardian: activeGuardian,
-      luckScore,
-      friendGuardian,
-      friendName: initial.friendPet?.n || '闺蜜',
-      synergy: bestieSynergy,
-    });
-    setPolaroidUrl(url);
-    setActiveSheet('polaroid');
-    const t = trackEvent('A', 'shareClicks', 'open_polaroid');
-    setTelemetry(t);
-  };
-
-  // Copy Bestie Polaroid Link (+1 Free Ticket Reward!)
-  const handleCopyBestieLink = () => {
-    if (!activeGuardian) return;
-    playPop(860);
+  const handleCopyPairLink = () => {
+    if (!diag) return;
+    playGlassTap(1020);
     const url = new URL(window.location.href);
     url.searchParams.delete('admin');
+    url.searchParams.delete('nfc');
     url.searchParams.set(
-      'pet',
-      encodePetShare({
-        id: activeGuardian.id,
+      'pair',
+      encodePayload({
+        el: diag.sku.element,
         n: myNick.trim() || '你的闺蜜',
       })
     );
-    const text = `我刚拆出「${activeGuardian.name}（${activeGuardian.rarity}）」！点开拆一只你的本命守护灵，跟我合拍双人欧气拍立得👇\n${url.toString()}`;
-    navigator.clipboard?.writeText(text);
-    setCopiedId('bestie');
-    // Reward +1 free blind-box ticket!
-    const nextT = tickets + 1;
-    setTickets(nextT);
-    saveTickets(nextT);
+    const txt = `我刚用东方五行测出自己喜补「${diag.sku.element}」，匹配到一条手机一碰会说话的【${diag.sku.name}】✨ 点开测测你缺哪一行，咱俩配一对磁场对串立减 ¥40👇\n${url.toString()}`;
+    navigator.clipboard?.writeText(txt);
+    setCopiedId('pair');
     setTimeout(() => setCopiedId(''), 2200);
-    const t = trackEvent('A', 'shareClicks', 'copy_bestie_polaroid_link');
+    const t = trackEvent('A', 'shareClicks', 'copy_pair_bracelet_link');
     setTelemetry(t);
   };
 
-  // Reset shelf for new round
-  const handleBackToShelf = () => {
-    playPop(640);
-    if (boxes.every((b) => b.opened)) {
-      setBoxes(generateTrayBoxes());
-    }
-    setStage('shelf');
+  const handleSubmitOrderLead = () => {
+    if (!diag) return;
+    playCrystalReveal();
+    saveLead({
+      skuId: diag.sku.skuId,
+      skuName: diag.sku.name,
+      price: diag.sku.price - 20,
+      wristSize,
+      contact: contactInput.trim() || '点击直购意向',
+      serialNo: diag.serialNo,
+      birth: `${birth.year}-${birth.month}-${birth.day}`,
+    });
+    setOrderSubmitted(true);
+    const t = trackEvent('B', 'unlocked', `lead_${diag.sku.skuId}`);
+    setTelemetry(t);
   };
 
-  // ================= ADMIN CONSOLE (?admin=1) =================
+  const handleSendNfcChat = async (activeSku, ownerName, preset) => {
+    const q = (preset ?? nfcInput).trim();
+    if (!q || nfcSending) return;
+    playGlassTap(920);
+    if (!preset) setNfcInput('');
+    setNfcMsgs((prev) => [...prev, { role: 'user', text: q }]);
+    setNfcSending(true);
+    const reply = await askNfcCompanion(q, activeSku, ownerName);
+    setNfcSending(false);
+    setNfcMsgs((prev) => [...prev, { role: 'ai', text: reply }]);
+  };
+
+  // =========================================================================
+  // ADMIN WAR ROOM (?admin=1)
+  // =========================================================================
   if (adminMode) {
-    const cleanUrl = new URL(window.location.href);
-    cleanUrl.searchParams.delete('admin');
-    cleanUrl.searchParams.delete('pet');
     return (
-      <div className="admin-shell">
-        <header className="admin-topbar">
-          <div className="admin-brand">
-            <button
-              type="button"
-              className="adm-btn"
-              onClick={() => {
-                setAdminMode(false);
-                window.history.replaceState({}, '', cleanUrl.toString());
+      <AdminConsole
+        telemetry={telemetry}
+        onResetTelemetry={() => setTelemetry(resetTelemetry())}
+        onExit={() => {
+          setAdminMode(false);
+          const url = new URL(window.location.href);
+          url.searchParams.delete('admin');
+          window.history.replaceState({}, '', url.toString());
+        }}
+        onPreviewNfc={(preview) => {
+          setAdminMode(false);
+          setNfcSession(preview);
+          playNfcWake();
+          setNfcRippling(true);
+          setTimeout(() => setNfcRippling(false), 1400);
+        }}
+      />
+    );
+  }
+
+  // =========================================================================
+  // MODE B: POST-PURCHASE REAL NFC CHIP SANCTUARY (?nfc=1&el=...&code=...&name=...)
+  // =========================================================================
+  if (nfcSession) {
+    const sku = CRYSTAL_SKUS[nfcSession.el] || CRYSTAL_SKUS.水;
+    const today = getTodayNfcReading(sku, nfcSession.name);
+
+    return (
+      <div className="lume-root" style={{ '--aura-deep': sku.colorDeep, '--gem-accent': sku.colorHex }}>
+        <div className="lume-frame">
+          <header className="lume-topbar">
+            <div className="lume-brand">
+              <span className="lume-dot" /> LUME · NFC 数字护身符
+            </div>
+            <div className="lume-top-right">
+              <button
+                type="button"
+                className="lume-mini-btn"
+                onClick={() => {
+                  setNfcSession(null);
+                  const u = new URL(window.location.href);
+                  u.searchParams.delete('nfc');
+                  window.history.replaceState({}, '', u.toString());
+                }}
+              >
+                去定制同款
+              </button>
+              <button type="button" className="lume-circle-btn" onClick={toggleSound}>
+                {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              </button>
+            </div>
+          </header>
+
+          <main className="nfc-sanctuary">
+            <div className="nfc-verified-pill">
+              <Smartphone size={13} /> NFC 智核已唤醒 · {nfcSession.code} · 专属绑定 {nfcSession.name}
+            </div>
+
+            <CrystalVisual
+              sku={sku}
+              nfcRippling={nfcRippling}
+              size={224}
+              onTap={() => {
+                playNfcWake();
+                setNfcRippling(true);
+                setTimeout(() => setNfcRippling(false), 1200);
               }}
-            >
-              <ArrowLeft size={14} /> 返回欧气盲盒机
-            </button>
-            <strong>LUCKBOX · 00后/10后 盲盒增长与变现后台</strong>
-          </div>
-          <nav className="admin-nav">
-            <button
-              type="button"
-              className={`adm-tab ${adminTab === 'traffic' ? 'adm-tab-on' : ''}`}
-              onClick={() => setAdminTab('traffic')}
-            >
-              <Flame size={14} /> 00后/10后 转化增长策略
-            </button>
-            <button
-              type="button"
-              className={`adm-tab ${adminTab === 'stats' ? 'adm-tab-on' : ''}`}
-              onClick={() => setAdminTab('stats')}
-            >
-              <BarChart3 size={14} /> 实时转化漏斗
-            </button>
-          </nav>
-        </header>
-        <main className="admin-main">
-          {adminTab === 'traffic' && <TrafficStudio />}
-          {adminTab === 'stats' && (
-            <AnalyticsBoard data={telemetry} onReset={() => setTelemetry(resetTelemetry())} />
-          )}
-        </main>
+            />
+
+            <div className="nfc-daily-card">
+              <div className="nd-top">
+                <span>{today.dateStr} · 今日矿石磁场</span>
+                <strong>充盈度 {today.energyPct}%</strong>
+              </div>
+              <h2>{sku.name}</h2>
+              <p className="nd-buff">“{today.buff}”</p>
+            </div>
+
+            {/* 24h AI Emotional Sanctuary inside NFC Page */}
+            <div className="nfc-chat-card">
+              <div className="nc-head">✦ 专属矿石守护灵 · 随时轻碰倾诉</div>
+              <div className="nc-stream">
+                {nfcMsgs.length === 0 ? (
+                  <div className="nc-bubble nc-ai">{today.whisper}</div>
+                ) : (
+                  nfcMsgs.map((m, i) => (
+                    <div key={i} className={`nc-bubble ${m.role === 'user' ? 'nc-user' : 'nc-ai'}`}>
+                      {m.text}
+                    </div>
+                  ))
+                )}
+                {nfcSending && <div className="nc-bubble nc-ai">正在感应你的频率...</div>}
+              </div>
+              <div className="nc-quick">
+                <button type="button" onClick={() => handleSendNfcChat(sku, nfcSession.name, '今天有点焦虑内耗，稳稳我')}>
+                  今天有点焦虑
+                </button>
+                <button type="button" onClick={() => handleSendNfcChat(sku, nfcSession.name, '给我一个今天的搞钱/好运小动作')}>
+                  今日好运小动作
+                </button>
+              </div>
+              <div className="nc-input-row">
+                <input
+                  type="text"
+                  placeholder="对着手串说出你此刻的心事..."
+                  value={nfcInput}
+                  onChange={(e) => setNfcInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSendNfcChat(sku, nfcSession.name)}
+                />
+                <button type="button" onClick={() => handleSendNfcChat(sku, nfcSession.name)}>
+                  <Send size={14} />
+                </button>
+              </div>
+            </div>
+          </main>
+        </div>
       </div>
     );
   }
 
-  // ================= BRIGHT PASTEL POP-MART C-END APP =================
+  // =========================================================================
+  // MODE A: SEXY HIGH-CONVERSION D2C PAID-TRAFFIC LANDING & FUNNEL
+  // =========================================================================
+  const activeAuraSku = stage === 'result' && diag ? diag.sku : previewSku;
+
   return (
-    <div className="toy-viewport">
-      <ConfettiBurst signal={confettiSignal} />
-
-      <div className="toy-frame">
-        {/* Cute Top Navigation Bar */}
-        <header className="toy-topbar">
-          <div className="toy-logo" onClick={handleBackToShelf}>
-            <span className="logo-pill">✨ LUCKBOX</span>
+    <div
+      className="lume-root"
+      style={{ '--aura-deep': activeAuraSku.colorDeep, '--gem-accent': activeAuraSku.colorHex }}
+    >
+      {/* iOS-Style Floating NFC Wake Notification Toast */}
+      {nfcToast && diag && (
+        <div className="ios-nfc-toast">
+          <div className="ios-nfc-icon">
+            <Smartphone size={18} />
           </div>
+          <div>
+            <strong>NFC 智核感应成功 · {diag.serialNo}</strong>
+            <span>正在唤醒「{diag.sku.name.split(' · ')[0]}」数字护身符...</span>
+          </div>
+        </div>
+      )}
 
-          <div className="toy-top-right">
-            <button
-              type="button"
-              className="ticket-pill"
-              onClick={() => {
-                playPop(700);
-                setActiveSheet('tickets');
-              }}
-            >
-              <Ticket size={13} /> <span>×{tickets}</span>
-            </button>
-            <button
-              type="button"
-              className="gallery-pill"
-              onClick={() => {
-                playPop(700);
-                setActiveSheet('gallery');
-              }}
-            >
-              图鉴 {collection.length}/{GUARDIANS.length}
-            </button>
-            <button type="button" className="toy-mute-btn" onClick={toggleSound} aria-label="声音">
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+      <div className="lume-frame">
+        {/* Whisper-Quiet Luxury Topbar */}
+        <header className="lume-topbar">
+          <div className="lume-brand">
+            <span className="lume-dot" /> LUME · 灵屿
+          </div>
+          <div className="lume-top-right">
+            {stage === 'result' && (
+              <button
+                type="button"
+                className="lume-mini-btn"
+                onClick={() => {
+                  playGlassTap(880);
+                  setStage('entry');
+                }}
+              >
+                <RotateCcw size={12} /> 重测
+              </button>
+            )}
+            <button type="button" className="lume-circle-btn" onClick={toggleSound} aria-label="声音">
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
             </button>
           </div>
         </header>
 
-        {/* Live Scrolling Social Proof Danmaku (Pop Mart FOMO!) */}
-        <div className="danmaku-bar">
-          <span className="danmaku-dot" />
-          <span className="danmaku-text" key={danmakuIdx}>
-            {LIVE_DANMAKU[danmakuIdx]}
-          </span>
-        </div>
-
-        {/* ============================================================
-            STAGE 1: 6-BOX POP MART BLIND-BOX MACHINE SHELF
-            ============================================================ */}
-        {stage === 'shelf' && (
-          <main className="shelf-stage">
-            {friendGuardian ? (
-              <div className="bestie-invite-card">
-                <GuardianToyArt id={friendGuardian.id} size={56} />
-                <div>
-                  <div className="bi-title">
-                    💖 {initial.friendPet?.n || '闺蜜'} 拆出了【{friendGuardian.name}】！
-                  </div>
-                  <div className="bi-sub">挑一个盲盒拆出你的守护灵，立刻合拍双人欧气拍立得</div>
-                </div>
-              </div>
-            ) : (
-              <div className="shelf-hero-head">
-                <div className="shelf-badge">2026 限定盲盒季 · 含 1.8% 极光隐藏款</div>
-                <h1>挑一个盲盒，拆出你的本命电子守护灵</h1>
+        {/* ================= SCREEN 1: SEXY 3-SECOND EDITORIAL HOOK ================= */}
+        {stage === 'entry' && (
+          <main className="entry-editorial">
+            {initial.pairInvite && (
+              <div className="pair-invite-ribbon">
+                ✦ {initial.pairInvite.n || '闺蜜'} 测出喜补「{initial.pairInvite.el}」· 测测你的，配一对磁场对串立减 ¥40
               </div>
             )}
 
-            {/* 2x3 Isometric Tactile Blind Box Grid */}
-            <div className="box-grid">
-              {boxes.map((box) => (
-                <button
-                  key={box.slot}
-                  type="button"
-                  className={`blind-box-tile ${box.opened ? 'box-opened' : ''}`}
-                  style={{ '--box-tint': box.tint }}
-                  onClick={() => handlePickBox(box)}
-                >
-                  {box.opened ? (
-                    <div className="opened-slot-view">
-                      <GuardianToyArt id={box.guardian.id} size={74} />
-                      <span className="opened-name">{box.guardian.name}</span>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="box-3d-cube">
-                        <div className="cube-lid">
-                          <span className="cube-ribbon" />
-                        </div>
-                        <div className="cube-front">
-                          <span className="cube-qmark">?</span>
-                          <span className="cube-tag">LUCK</span>
-                        </div>
-                      </div>
-                      <span className="box-slot-code">{box.code}</span>
-                    </>
-                  )}
-                </button>
-              ))}
+            <div className="ed-head">
+              <div className="ed-kicker">东方五行高定 · 内置 NFC 智核天然水晶</div>
+              <h1 className="ed-h1">
+                别再盲买水晶了，
+                <br />
+                <span>测出真正补你磁场的那一串</span>
+              </h1>
             </div>
 
-            {/* Bottom Collector Showcase Preview */}
-            <div className="mini-showcase" onClick={() => setActiveSheet('gallery')}>
-              <div className="ms-left">
-                <strong>本季 3+1 隐藏款图鉴</strong>
-                <span>已点亮 {collection.length}/{GUARDIANS.length} · 集齐解锁隐藏彩蛋</span>
+            {/* Centerpiece Sexy Luminous Crystal Bracelet Preview */}
+            <CrystalVisual
+              sku={previewSku}
+              size={224}
+              onTap={() => {
+                playNfcWake();
+                setNfcRippling(true);
+                setTimeout(() => setNfcRippling(false), 900);
+              }}
+              nfcRippling={nfcRippling}
+            />
+
+            {/* Ultra-Low-Friction Inline Conversion Input (Maximizes Ad Completion Rate!) */}
+            <div className="ed-funnel-dock">
+              <div className="ed-birth-row">
+                <span className="ed-label">公历生辰</span>
+                <div className="ed-selects">
+                  <select
+                    value={birth.year}
+                    onChange={(e) => {
+                      playGlassTap(920);
+                      setBirth({ ...birth, year: Number(e.target.value) });
+                    }}
+                  >
+                    {YEARS.map((y) => (
+                      <option key={y} value={y}>{y}年</option>
+                    ))}
+                  </select>
+                  <select
+                    value={birth.month}
+                    onChange={(e) => {
+                      playGlassTap(980);
+                      setBirth({ ...birth, month: Number(e.target.value) });
+                    }}
+                  >
+                    {MONTHS.map((m) => (
+                      <option key={m} value={m}>{m}月</option>
+                    ))}
+                  </select>
+                  <select
+                    value={birth.day}
+                    onChange={(e) => {
+                      playGlassTap(1040);
+                      setBirth({ ...birth, day: Number(e.target.value) });
+                    }}
+                  >
+                    {DAYS.map((d) => (
+                      <option key={d} value={d}>{d}日</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div className="ms-avatars">
-                {GUARDIANS.map((g) => (
-                  <span
+
+              <div className="ed-goals">
+                {GOALS.map((g) => (
+                  <button
                     key={g.id}
-                    className={`ms-av ${collection.includes(g.id) ? 'av-lit' : 'av-locked'}`}
+                    type="button"
+                    className={goalId === g.id ? 'ed-goal-on' : ''}
+                    onClick={() => {
+                      playGlassTap(1020);
+                      setGoalId(g.id);
+                    }}
                   >
-                    {g.isSecret ? '👑' : g.id === 'cat_boba' ? '🐱' : g.id === 'jelly_star' ? '🪼' : '🐰'}
-                  </span>
+                    <strong>{g.label}</strong>
+                    <span>{g.sub}</span>
+                  </button>
                 ))}
               </div>
+
+              <button type="button" className="lume-gold-cta" onClick={handleDiagnose}>
+                <Sparkles size={16} /> 30 秒匹配我的本命 NFC 水晶
+              </button>
+              <div className="ed-trust-note">已有 42,819 位女生完成定制 · 东海天然矿石 · 手机一碰唤醒 AI</div>
             </div>
           </main>
         )}
 
-        {/* ============================================================
-            STAGE 2: SHAKE-TO-GUESS + DRAG-ZIPPER TEAR UNBOXING!
-            ============================================================ */}
-        {stage === 'unbox' && selectedBox && (
-          <main className="unbox-stage">
-            <div className="unbox-top-row">
-              <button
-                type="button"
-                className="back-pill"
-                onClick={() => {
-                  playPop(580);
-                  setStage('shelf');
-                }}
-              >
-                <ArrowLeft size={14} /> 换一盒
-              </button>
-              <span className="unbox-code-tag">盲盒 {selectedBox.code} · 未拆封</span>
-            </div>
-
-            {/* Center Giant Shakeable 3D Blind Box */}
-            <div className="big-box-arena">
-              <button
-                type="button"
-                className={`giant-blind-box ${shaking ? 'box-shaking' : ''}`}
-                style={{ '--box-tint': selectedBox.tint }}
-                onClick={handleShakeBox}
-              >
-                <div className="gbox-lid" style={{ transform: `translateY(${-zipPct * 0.28}px) rotate(${-zipPct * 0.08}deg)` }}>
-                  <span className="gbox-zip-strip" />
-                  <span className="gbox-lid-label">TEAR HERE ✂</span>
-                </div>
-                <div className="gbox-body">
-                  <div className="gbox-sparkle">✦</div>
-                  <div className="gbox-q">?</div>
-                  <div className="gbox-sub">点我摇一摇听手感</div>
-                </div>
-              </button>
-
-              {/* Collector Clue Bubble */}
-              <div className={`clue-bubble ${clueShown ? 'clue-visible' : ''}`}>
-                {clueShown ? (
-                  <>
-                    <strong>🫨 摇盒手感线索：</strong>
-                    <span>{selectedBox.guardian.shakeClue}</span>
-                  </>
-                ) : (
-                  <span>点击盒子「摇一摇」，听听里面藏着哪只守护灵～</span>
-                )}
-              </div>
-
-              {excludedName && (
-                <div className="exclude-pill">
-                  🔍 透视卡已排除：这盒里<b>不是「{excludedName}」</b>！
-                </div>
-              )}
-            </div>
-
-            {/* Shake + X-Ray Hint Actions */}
-            <div className="unbox-mini-tools">
-              <button type="button" className="tool-chip" onClick={handleShakeBox}>
-                🫨 摇盒听手感
-              </button>
-              <button
-                type="button"
-                className={`tool-chip ${excludedName ? 'tool-used' : ''}`}
-                onClick={handleUseHintCard}
-              >
-                <Eye size={14} /> {excludedName ? '已用透视卡' : '免费透视排除1款'}
-              </button>
-            </div>
-
-            {/* REAL DRAGGABLE ZIPPER TEAR SLIDER! */}
-            <div className="zipper-dock">
-              <div
-                ref={zipTrackRef}
-                className="zipper-track"
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture?.(e.pointerId);
-                  handleZipPointer(e.clientX);
-                }}
-                onPointerMove={(e) => {
-                  if (e.buttons > 0 || e.pointerType === 'touch') {
-                    handleZipPointer(e.clientX);
-                  }
-                }}
-                onClick={handleQuickZipTap}
-              >
-                <div className="zipper-torn" style={{ width: `${zipPct}%` }} />
-                <div className="zipper-prompt">
-                  {zipPct > 15 ? '滋啦——正在撕开盲盒！' : '向右滑动拉链撕开盲盒 〉〉〉'}
-                </div>
-                <div
-                  className="zipper-thumb"
-                  style={{ left: `calc(${Math.min(86, zipPct)}% + 4px)` }}
-                >
-                  ✂️
-                </div>
-              </div>
-            </div>
+        {/* ================= SCREEN 2: 1.05s LUXURY REFRACTION SCAN ================= */}
+        {stage === 'scanning' && (
+          <main className="scan-stage">
+            <CrystalVisual sku={previewSku} nfcRippling size={236} />
+            <div className="scan-caption">正在演算干支五行缺口与矿石频段...</div>
+            <p className="scan-sub">纯本地天文干支演算 · 正在为你锁定专属定制编号</p>
           </main>
         )}
 
-        {/* ============================================================
-            STAGE 3: LIVING INTERACTIVE GUARDIAN PET + POLAROID
-            ============================================================ */}
-        {stage === 'pet' && activeGuardian && (
-          <main className="pet-stage">
-            {/* Hero Toy Capsule */}
-            <section
-              className={`pet-capsule ${activeGuardian.isSecret ? 'capsule-secret' : ''}`}
-              style={{ background: activeGuardian.themeBg }}
-            >
-              <div className="capsule-top">
-                <span
-                  className="rarity-chip"
-                  style={{
-                    background: activeGuardian.isSecret ? '#F59E0B' : activeGuardian.accent,
-                  }}
-                >
-                  ✦ {activeGuardian.rarity} · {activeGuardian.rate}
-                </span>
-                <span className="luck-meter-pill">
-                  欧气值 <b>{luckScore}%</b> {luckScore >= 99 ? '👑' : '✨'}
-                </span>
-              </div>
+        {/* ================= SCREEN 3: HIGH-DESIRE PRODUCT MATCH & CONVERSION ================= */}
+        {stage === 'result' && diag && (
+          <main className="result-editorial">
+            {/* Real Ganzhi Diagnosis Badge */}
+            <div className="res-meta-strip">
+              <span>
+                {diag.pillars.year} · {diag.pillars.month} · {diag.pillars.day}
+              </span>
+              <b>日主{diag.dayMaster}{diag.dayElem} · 喜补「{diag.deficitElem}」</b>
+            </div>
 
-              {/* Speech Bubble from your Living Pet */}
-              <div className="pet-speech" key={speechText}>
-                {speechText}
-              </div>
-
-              {/* Tappable Living 3D-Shaded Guardian with Floating Hearts! */}
-              <div className="pet-interactive-zone" onClick={handlePokeGuardian}>
-                <GuardianToyArt
-                  id={activeGuardian.id}
-                  mood={petMood}
-                  crowned={luckScore >= 99}
-                  size={208}
-                />
-                {floatingHearts.map((h) => (
-                  <span
-                    key={h.id}
-                    className="float-heart"
-                    style={{ left: `calc(50% + ${h.offsetX}px)` }}
-                  >
-                    {h.emoji}
-                  </span>
-                ))}
-                <div className="poke-hint">👆 狂戳它的小脸蛋 / 肚子吸欧气</div>
-              </div>
-
-              <div className="pet-name-block">
-                <h2>{activeGuardian.name}</h2>
-                <div className="pet-tag-line">{activeGuardian.tag}</div>
-              </div>
-
-              {/* Cute Gen-Z Today's Yi / Ji */}
-              <div className="pet-yiji-row">
-                <div className="py-good">
-                  <b>宜</b> {activeGuardian.yi}
-                </div>
-                <div className="py-bad">
-                  <b>忌</b> {activeGuardian.ji}
-                </div>
-              </div>
-
-              {/* Feed Lucky Candy Button */}
-              <button type="button" className="feed-candy-btn" onClick={handleFeedCandy}>
-                <Heart size={15} />
-                {luckScore >= 99 ? '👑 今日欧气已满格！继续投喂撒花' : '🍬 投喂好运糖（拉满今日欧气光环）'}
+            {/* Hero Bracelet + Clickable "Simulate Phone Tap NFC" Magic! */}
+            <div className="res-hero-stage">
+              <CrystalVisual
+                sku={diag.sku}
+                nfcRippling={nfcRippling}
+                size={236}
+                onTap={handleSimulateNfcTap}
+              />
+              <button type="button" className="nfc-sim-pill" onClick={handleSimulateNfcTap}>
+                <Smartphone size={14} /> 点此模拟「手机轻碰手串」体验 NFC 黑科技 →
               </button>
+            </div>
+
+            {/* Product Editorial Title & Mineral Story */}
+            <section className="res-product-card">
+              <div className="rp-top">
+                <span className="rp-serial">专属编号 {diag.serialNo}</span>
+                <span className="rp-match">磁场契合 {diag.matchScore}%</span>
+              </div>
+              <h1 className="rp-name">{diag.sku.name}</h1>
+              <div className="rp-en">{diag.sku.en}</div>
+              <p className="rp-desc">{diag.sku.auraDesc}</p>
+
+              {/* Minimal Five-Element Bar */}
+              <div className="rp-el-bars">
+                {diag.elements.map((el) => (
+                  <div
+                    key={el.name}
+                    className={`rp-el-item ${el.name === diag.deficitElem ? 'el-deficit' : ''}`}
+                  >
+                    <span>{el.name}</span>
+                    <b>{el.pct}%</b>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rp-specs">
+                <ShieldCheck size={14} />
+                <span>{diag.sku.stones}</span>
+              </div>
             </section>
 
-            {/* Dual Bestie Polaroid Synergy Card (when arrived from ?pet=...) */}
-            {friendGuardian && bestieSynergy && (
-              <div className="dual-polaroid-banner">
-                <div className="dp-toys">
-                  <GuardianToyArt id={activeGuardian.id} size={74} mood="happy" />
-                  <span className="dp-x">💖</span>
-                  <GuardianToyArt id={friendGuardian.id} size={74} mood="happy" />
+            {/* Dual Bestie Pair Card (if arrived via ?pair=...) */}
+            {pairData && (
+              <section className="pair-match-card">
+                <div className="pm-top">
+                  <span>✦ {pairData.title}</span>
+                  <b>契合 {pairData.score}%</b>
                 </div>
-                <div className="dp-copy">
-                  <strong>
-                    {bestieSynergy.title} · 欧气 {bestieSynergy.score}%
-                  </strong>
-                  <p>{bestieSynergy.quote}</p>
+                <p>{pairData.verdict}</p>
+                <div className="pm-price">
+                  双人磁场对串组合价：<strong>¥{pairData.bundlePrice}</strong>（立省 ¥40）
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* 3 High-Conversion / Viral Action Buttons */}
-            <div className="pet-dock">
-              <button type="button" className="pbtn pbtn-pink" onClick={handleOpenPolaroid}>
-                <Camera size={15} /> 闺蜜贴贴拍立得
+            {/* Viral Propagation Strip (Bestie Pair + Vogue Editorial Card) */}
+            <div className="viral-luxury-row">
+              <button
+                type="button"
+                className="vl-btn"
+                onClick={() => {
+                  playGlassTap(980);
+                  setActiveSheet('pair');
+                }}
+              >
+                <Users size={14} /> 邀闺蜜配对串 (减¥40)
               </button>
-              <button type="button" className="pbtn pbtn-dark" onClick={handleBackToShelf}>
-                <Gift size={15} /> 再拆一盒 ({tickets})
+              <button type="button" className="vl-btn" onClick={handleOpenEditorial}>
+                <Share2 size={14} /> 存无码杂志晒图卡
               </button>
             </div>
 
-            {/* Natural Merch / Gu-Zi Conversion Hook (Zero "Superstition" friction!) */}
-            <button
-              type="button"
-              className="merch-strip"
-              onClick={() => {
-                playPop(780);
-                setActiveSheet('merch');
-                const t = trackEvent('B', 'paywallClicks', `merch_${activeGuardian.id}`);
-                setTelemetry(t);
-              }}
-            >
-              <ShoppingBag size={16} />
-              <div className="merch-txt">
-                <strong>把「{activeGuardian.name}」做成实体吧唧 / NFC 挂件</strong>
-                <span>{activeGuardian.merchName} · 内测早鸟 {activeGuardian.merchPrice}</span>
+            {/* Sticky High-Conversion Commercial Purchase Bar */}
+            <div className="buy-sticky-bar">
+              <div className="buy-price-col">
+                <div className="bp-now">
+                  <em>¥</em>
+                  <strong>{diag.sku.price - 20}</strong>
+                  <s>¥{diag.sku.origPrice}</s>
+                </div>
+                <span className="bp-sub">首发立减¥20 · 含定制NFC写入 · 包邮</span>
               </div>
-              <em>想要 →</em>
-            </button>
+              <button
+                type="button"
+                className="buy-cta-btn"
+                onClick={() => {
+                  playGlassTap(1100);
+                  setActiveSheet('order');
+                  const t = trackEvent('B', 'paywallClicks', `click_buy_${diag.sku.skuId}`);
+                  setTelemetry(t);
+                }}
+              >
+                <ShoppingBag size={15} /> 立即定制
+              </button>
+            </div>
           </main>
         )}
       </div>
 
-      {/* ================= SHEET 1: Y2K POLAROID & +1 TICKET BESTIE SHARE ================= */}
-      {activeSheet === 'polaroid' && activeGuardian && (
-        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="toy-sheet-handle" />
-            <div className="toy-sheet-head">
-              <span>📸 你的无码 Y2K 欧气拍立得</span>
-              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
+      {/* ================= SHEET 1: LIVE SIMULATED NFC SANCTUARY PREVIEW ================= */}
+      {activeSheet === 'nfc_demo' && diag && (
+        <div className="lume-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="lume-sheet lume-sheet-tall" onClick={(e) => e.stopPropagation()}>
+            <div className="lume-sheet-handle" />
+            <div className="lume-sheet-head">
+              <span>📱 实机效果预览 · 手机轻碰手串即刻唤醒</span>
+              <button type="button" className="lume-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            {polaroidUrl && <img src={polaroidUrl} alt="欧气守护灵拍立得" className="polaroid-preview" />}
 
-            <div className="bestie-share-box">
-              <div className="bsb-label">🎁 发给闺蜜/搭子合拍双人拍立得（立刻送你 +1 免费拆盒券！）</div>
-              <div className="bsb-row">
-                <input
-                  type="text"
-                  maxLength={8}
-                  placeholder="填你的昵称（选填）"
-                  value={myNick}
-                  onChange={(e) => setMyNick(e.target.value)}
-                />
-                <button type="button" onClick={handleCopyBestieLink}>
-                  {copiedId === 'bestie' ? <Check size={14} /> : <Copy size={14} />}
-                  {copiedId === 'bestie' ? '已复制 +1券' : '邀闺蜜贴贴'}
+            <div className="nfc-demo-banner">
+              <strong>这就是你收到手串后的每天体验：</strong>
+              <span>无需下载 App，iPhone / 安卓顶部轻碰鎏金主珠，0.5 秒弹出专属数字护身符与 AI 陪伴。</span>
+            </div>
+
+            <div className="nc-stream" style={{ maxHeight: '34dvh' }}>
+              {nfcMsgs.map((m, i) => (
+                <div key={i} className={`nc-bubble ${m.role === 'user' ? 'nc-user' : 'nc-ai'}`}>
+                  {m.text}
+                </div>
+              ))}
+              {nfcSending && <div className="nc-bubble nc-ai">正在感应你的频率...</div>}
+            </div>
+
+            <div className="nc-quick">
+              <button
+                type="button"
+                onClick={() => handleSendNfcChat(diag.sku, '主人', '今天工作有点内耗，给我一句稳心指引')}
+              >
+                试问：今天有点内耗
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendNfcChat(diag.sku, '主人', '帮我看看今天怎么接好运')}
+              >
+                试问：今日好运指引
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="lume-gold-cta"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                setActiveSheet('order');
+                const t = trackEvent('B', 'paywallClicks', `buy_after_nfc_demo_${diag.sku.skuId}`);
+                setTelemetry(t);
+              }}
+            >
+              <ShoppingBag size={15} /> 体验太绝了 · 立即定制我的 {diag.serialNo}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHEET 2: DIRECT ORDER / EARLY-BIRD LEAD CAPTURE ================= */}
+      {activeSheet === 'order' && diag && (
+        <div className="lume-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="lume-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="lume-sheet-handle" />
+            <div className="lume-sheet-head">
+              <span>定制你的专属 NFC 矿石手串</span>
+              <button type="button" className="lume-x" onClick={() => setActiveSheet(null)}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="order-summary-row">
+              <div>
+                <strong>{diag.sku.name}</strong>
+                <span>专属写入编号：{diag.serialNo} · {storeCfg.couponText}</span>
+              </div>
+              <div className="order-sum-price">¥{diag.sku.price - 20}</div>
+            </div>
+
+            <div className="order-field">
+              <label>选择手腕净围（手工按尺寸串制）</label>
+              <div className="wrist-grid">
+                {WRIST_SIZES.map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    className={wristSize === sz ? 'wr-on' : ''}
+                    onClick={() => setWristSize(sz)}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {orderSubmitted ? (
+              <div className="order-done-box">
+                <strong>✦ 已为你锁定专属编号 {diag.serialNo} 与 ¥20 首发立减！</strong>
+                <p>
+                  添加主理人企业微信 <b>{storeCfg.wechatId}</b>（发送编号 <b>{diag.serialNo}</b>），确认实拍矿石成色后顺丰发货。
+                </p>
+                <button
+                  type="button"
+                  className="lume-gold-cta"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(storeCfg.wechatId);
+                    setCopiedId('wx');
+                    setTimeout(() => setCopiedId(''), 2000);
+                  }}
+                >
+                  {copiedId === 'wx' ? <Check size={15} /> : <Copy size={15} />}
+                  {copiedId === 'wx' ? '已复制微信号' : `复制主理人微信：${storeCfg.wechatId}`}
                 </button>
               </div>
-            </div>
-
-            {polaroidUrl && (
-              <a
-                href={polaroidUrl}
-                download={`欧气守护灵-${activeGuardian.name}.png`}
-                className="sheet-pink-btn"
-                style={{ textDecoration: 'none' }}
-              >
-                <Download size={15} /> 保存高清拍立得（无二维码）
-              </a>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ================= SHEET 2: TICKETS / END-BOX PAYWALL ================= */}
-      {activeSheet === 'tickets' && (
-        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="toy-sheet-handle" />
-            <div className="toy-sheet-head">
-              <span>🎟️ 领取拆盒券 · 冲刺 1.8% 隐藏款</span>
-              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
-                <X size={15} />
-              </button>
-            </div>
-            <p className="toy-sheet-desc">
-              当前剩余 <b>{tickets}</b> 张拆盒券。集齐 4 只图鉴（含隐藏款「欧皇极光龙猫」）即可解锁全套拍立得相框！
-            </p>
-            <div className="ticket-options">
-              <button
-                type="button"
-                className="sheet-pink-btn"
-                onClick={() => {
-                  playUnboxFanfare(false);
-                  const next = tickets + 3;
-                  setTickets(next);
-                  saveTickets(next);
-                  setBoxes(generateTrayBoxes());
-                  setActiveSheet(null);
-                  const t = trackEvent('B', 'unlocked', 'mock_6.9_3tickets');
-                  setTelemetry(t);
-                }}
-              >
-                <Sparkles size={15} /> 模拟 ¥6.9 买 3 连抽盲盒券（内测免费领）
-              </button>
-              <button
-                type="button"
-                className="sheet-outline-btn"
-                onClick={() => {
-                  playPop(820);
-                  const next = tickets + 1;
-                  setTickets(next);
-                  saveTickets(next);
-                  setActiveSheet(null);
-                }}
-              >
-                <Copy size={14} /> 转发给闺蜜 · 免费领 1 张拆盒券
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================= SHEET 3: PHYSICAL MERCH / GU-ZI INTENT ================= */}
-      {activeSheet === 'merch' && activeGuardian && (
-        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="toy-sheet-handle" />
-            <div className="toy-sheet-head">
-              <span>🛍️ 定制你的实体好运谷子</span>
-              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
-                <X size={15} />
-              </button>
-            </div>
-            <div className="merch-preview-box">
-              <GuardianToyArt id={activeGuardian.id} size={110} mood="happy" />
-              <div>
-                <strong>{activeGuardian.merchName}</strong>
-                <p>内置 NFC 芯片：手机一碰直接唤醒你的「{activeGuardian.name}」领今日欧气 Buff，挂痛包/钥匙扣超绝！</p>
-                <div className="merch-price-tag">{activeGuardian.merchPrice} 包邮（限量预售）</div>
-              </div>
-            </div>
-            {merchOrdered ? (
-              <div className="merch-ok-banner">✓ 已登记你的早鸟意向（内测阶段暂不扣费，正式开售优先通知）</div>
             ) : (
-              <button
-                type="button"
-                className="sheet-pink-btn"
-                onClick={() => {
-                  playUnboxFanfare(false);
-                  setMerchOrdered(true);
-                  const t = trackEvent('B', 'unlocked', `merch_intent_${activeGuardian.id}`);
-                  setTelemetry(t);
-                }}
-              >
-                <ShoppingBag size={15} /> 锁定早鸟名额（{activeGuardian.merchPrice} 意向预约）
-              </button>
+              <>
+                {storeCfg.shopUrl ? (
+                  <a
+                    href={storeCfg.shopUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="lume-gold-cta"
+                    style={{ textDecoration: 'none', marginBottom: 10 }}
+                    onClick={handleSubmitOrderLead}
+                  >
+                    <ExternalLink size={15} /> 前往官方店铺下单（¥{diag.sku.price - 20}）
+                  </a>
+                ) : null}
+
+                <div className="order-field">
+                  <label>留微信号 / 手机号（领取定制编号 + 实拍选珠视频）</label>
+                  <input
+                    type="text"
+                    className="lume-input"
+                    placeholder="输入你的微信号或手机号"
+                    value={contactInput}
+                    onChange={(e) => setContactInput(e.target.value)}
+                  />
+                </div>
+                <button type="button" className="lume-gold-cta" onClick={handleSubmitOrderLead}>
+                  锁定 {diag.serialNo} 与 ¥20 首发优惠
+                </button>
+              </>
             )}
           </div>
         </div>
       )}
 
-      {/* ================= SHEET 4: COLLECTOR DISPLAY GALLERY ================= */}
-      {activeSheet === 'gallery' && (
-        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="toy-sheet-handle" />
-            <div className="toy-sheet-head">
-              <span>✨ 本季盲盒图鉴柜（{collection.length}/{GUARDIANS.length}）</span>
-              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
+      {/* ================= SHEET 3: BESTIE / COUPLE PAIR BRACELET VIRAL LINK ================= */}
+      {activeSheet === 'pair' && diag && (
+        <div className="lume-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="lume-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="lume-sheet-handle" />
+            <div className="lume-sheet-head">
+              <span>邀闺蜜 / 对象配「双人磁场对串」（立减 ¥40）</span>
+              <button type="button" className="lume-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            <div className="gallery-grid">
-              {GUARDIANS.map((g) => {
-                const owned = collection.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    className={`gal-card ${owned ? 'gal-owned' : 'gal-locked'}`}
-                    onClick={() => {
-                      if (owned) {
-                        playPop(760);
-                        setActiveGuardian(g);
-                        setSpeechText(g.pokeLines[0]);
-                        setStage('pet');
-                        setActiveSheet(null);
-                      }
-                    }}
-                  >
-                    <div className="gal-toy-wrap">
-                      <GuardianToyArt id={g.id} size={96} />
-                    </div>
-                    <span className="gal-rarity">{g.rarity}</span>
-                    <strong>{owned ? g.name : g.isSecret ? '??? 隐藏款' : '未拆出'}</strong>
-                  </button>
-                );
-              })}
+            <p className="lume-sheet-desc">
+              你测出命盘喜补「<b>{diag.sku.element}</b>」。把专属测试链接发给闺蜜或对象，对方测完后会自动解锁你们的「双人磁场互补报告」与两串立减 ¥40 专属礼遇！
+            </p>
+            <input
+              type="text"
+              className="lume-input"
+              maxLength={8}
+              placeholder="填你的昵称（选填，显示在邀请页）"
+              value={myNick}
+              onChange={(e) => setMyNick(e.target.value)}
+            />
+            <button type="button" className="lume-gold-cta" style={{ marginTop: 10 }} onClick={handleCopyPairLink}>
+              {copiedId === 'pair' ? <Check size={15} /> : <Copy size={15} />}
+              {copiedId === 'pair' ? '已复制对串邀请链接，发给 TA 吧' : '一键复制双人磁场邀请链接'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHEET 4: ZERO-QR VOGUE / 观夏 EDITORIAL CARD ================= */}
+      {activeSheet === 'editorial' && editorialImg && (
+        <div className="lume-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="lume-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="lume-sheet-handle" />
+            <div className="lume-sheet-head">
+              <span>无码高奢杂志晒图卡（小红书 / 朋友圈直发）</span>
+              <button type="button" className="lume-x" onClick={() => setActiveSheet(null)}>
+                <X size={15} />
+              </button>
             </div>
+            <img src={editorialImg} alt="LUME本命水晶杂志卡" className="editorial-img" />
+            <a
+              href={editorialImg}
+              download={`LUME-${diag?.sku.name || '本命水晶'}.png`}
+              className="lume-gold-cta"
+              style={{ textDecoration: 'none' }}
+            >
+              <Download size={15} /> 保存高清杂志卡（无二维码）
+            </a>
           </div>
         </div>
       )}
