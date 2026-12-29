@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Download,
 } from 'lucide-react';
+import { BRACELET_RECIPES, NFC_WHISPERS } from '../data/braceletRecipes';
 import {
   CRYSTAL_SKUS,
   getStoreConfig,
@@ -21,16 +22,20 @@ import { getLlmConfig, saveLlmConfig } from '../utils/aiEngine';
 
 const AD_SCRIPTS = [
   {
-    title: '爆款投流脚本 1（小红书聚光 / 抖音 DOU+ · 强科技性感反差 · 9 秒）',
-    body: `【0-2秒 黄金钩子】特写一只涂着裸色美甲的手戴着透光海蓝宝手串，iPhone 顶部轻轻一碰中央鎏金珠——屏幕“叮”一声丝滑弹出黑色高奢界面【专属编号 NO.0842 · 今日磁场充盈度 94%】！\n【2-6秒 痛点承接】字幕：“别再盲买水晶了！先用东方干支测出你命盘到底缺哪一行，再把专属 AI 写进手串 NFC 芯片里。”\n【6-9秒 转化动作】展示“命盘喜补水 · 巴西海蓝宝月光串”定制页，配文：“评论区扣你的生日月份，或点左下角 30 秒测测你的本命补能石。”\n【合规秘诀】全程 0 违禁词（不提算命/转运/开光），主打「东方矿石美学 + NFC 黑科技饰品」，正常过千川与聚光审核！`,
+    title: '抖音素材 A｜直觉盘珠测试（8–10 秒 · 测首屏互动与完测率）',
+    body: `【0-2s】黑绒背景下五色天然矿石手串被指尖轻轻拨动，惯性旋转，清脆玻璃碰撞声，海蓝宝吸附停在底部焦点。\n【2-5s】字幕：“第一眼，别想太多。看看你闭眼选中的水晶，和生日选的是不是同一种。”输入生日揭晓“完全重合”。\n【5-9s】切到真实海蓝宝月光串上手自然光微距，引导评论区互动或左下角亲手盘一盘。`,
   },
   {
-    title: '爆款投流脚本 2（闺蜜 / 情侣对串裂变 · 晒单即传播）',
-    body: `【画面】两只手腕并排靠在一起（一只透冰蓝海蓝宝，一只微醺玫瑰粉晶），手机先后轻碰两串，弹出「水 × 火 · 能量互补对串 97%」。\n【小红书标题】救命！和闺蜜定制了一对手机一碰会说话的 NFC 水晶手串，质感绝到像高奢珠宝✨\n【评论区自导】置顶回复：“真的不是智商税！每天焦虑时碰一下手串看今日指引莫名心安，两串一起配还立减 40！”`,
+    title: '抖音素材 B｜串珠解压 DIY（10–15 秒 · 测拥有感与下单转化）',
+    body: `【无需口播，全程微距+ASMR】手指拾起一颗蓝光月光石拖进手串 → 磁吸入位 + 邻珠轻碰弹回 → 切换晨雾光/冷月光 → 给手串取名「今晚不内耗」→ 切到实物上手图。\n【标题】本来只想试一下，结果给自己串了一条带名字的水晶手串。`,
   },
   {
-    title: '2026 投流审核避坑违禁词对照表（保命必看）',
-    body: `❌ 严禁出现：算命、八字详批、占卜、改运、消灾、开光、招桃花必脱单、保证暴富、大师加持\n✅ 全部替换为：东方五行美学、色彩与矿石能量匹配、情绪陪伴饰品、现代自我探索、NFC 智能文创手串、天然东海矿石定制\n💡 投流小技巧：首期拿 ¥500 测 3 条“手机一碰手串亮屏”实拍素材，只要自然评论区出现 20+ 条“求链接/怎么测”，立刻开小红书店/抖店小额放量！`,
+    title: '小红书素材 C｜闺蜜双生盲选（图文 6P · 测裂变与双人客单）',
+    body: `【封面】双生 ∞ 交叠手串杂志壁纸图（如「海面日落」「雨后森林」）。\n【标题测试】我和闺蜜互相盲选了水晶，揭晓的时候都笑了 / 原来在她眼里，我是这种颜色。\n【图文结构】P1 双生 ∞ 成品卡 → P2 我偷偷替她选的颜色 → P3 她替我选的颜色 → P4 双人同步揭晓 → P5 两只手腕实拍 → P6 轻碰唤醒 NFC 画面（对串实减 ¥40）。`,
+  },
+  {
+    title: '开箱素材 D｜把一笔藏进手串里（NFC 溢价核心素材）',
+    body: `【分镜】① 指尖在屏幕画下专属香槟金印记 → ② 印记缩进 NFC 主珠 → ③ 拆开真实黑金礼盒 → ④ 戴上手串 → ⑤ 手机轻碰主珠，原本画下的那一笔沿轨迹重新浮现。\n【合规红线】严禁出现算命/占卜/改运/消灾/开光等违禁词；全部定位为「东方五行美学 · 天然矿石定制 · NFC 数字陪伴饰品」。`,
   },
 ];
 
@@ -48,9 +53,14 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
 
   // Merchant NFC Chip Generator State
   const [nfcOwner, setNfcOwner] = useState('小桃');
-  const [nfcSerial, setNfcSerial] = useState('NO.0042');
   const [nfcElem, setNfcElem] = useState('水');
+  const [nfcRecipeId, setNfcRecipeId] = useState('water-original');
+  const [nfcCustomName, setNfcCustomName] = useState('慢慢来');
+  const [nfcWhisper, setNfcWhisper] = useState(NFC_WHISPERS[0]);
   const [copiedId, setCopiedId] = useState('');
+
+  const activeSku = CRYSTAL_SKUS[nfcElem] || CRYSTAL_SKUS.水;
+  const activeRecipes = BRACELET_RECIPES[activeSku.skuId] || BRACELET_RECIPES['LM-WATER-01'];
 
   const buildNfcChipUrl = () => {
     const url = new URL(window.location.href);
@@ -58,8 +68,10 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
     url.searchParams.delete('pair');
     url.searchParams.set('nfc', '1');
     url.searchParams.set('el', nfcElem);
-    url.searchParams.set('code', nfcSerial.trim() || 'NO.0001');
+    url.searchParams.set('recipe', nfcRecipeId);
     url.searchParams.set('name', nfcOwner.trim() || '有缘人');
+    if (nfcCustomName.trim()) url.searchParams.set('title', nfcCustomName.trim());
+    if (nfcWhisper.trim()) url.searchParams.set('w', nfcWhisper.trim());
     return url.toString();
   };
 
@@ -78,12 +90,13 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lume-commercial-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `lume-growth-data-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const { A, B, events } = telemetry;
+  const f = telemetry.funnel || {};
+  const events = telemetry.events || [];
 
   return (
     <div className="adm-shell">
@@ -92,7 +105,7 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
           <button type="button" className="adm-btn" onClick={onExit}>
             <ArrowLeft size={14} /> 返回售前落地页
           </button>
-          <strong>LUME 商业操盘后台（NFC 发卡 · 投流漏斗 · 店铺配置）</strong>
+          <strong>LUME 商业操盘后台（NFC 发卡 · 增长漏斗 · 素材脚本）</strong>
         </div>
         <nav className="adm-nav">
           <button
@@ -107,14 +120,14 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
             className={`adm-tab ${tab === 'funnel' ? 'adm-tab-on' : ''}`}
             onClick={() => setTab('funnel')}
           >
-            <BarChart3 size={14} /> 投流漏斗与留资 ({leads.length})
+            <BarChart3 size={14} /> 交互漏斗与留资 ({leads.length})
           </button>
           <button
             type="button"
             className={`adm-tab ${tab === 'scripts' ? 'adm-tab-on' : ''}`}
             onClick={() => setTab('scripts')}
           >
-            <Flame size={14} /> 投流素材与避坑
+            <Flame size={14} /> 投流素材脚本
           </button>
           <button
             type="button"
@@ -127,12 +140,12 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
       </header>
 
       <main className="adm-main">
-        {/* TAB 1: REAL MERCHANT NFC CHIP URL GENERATOR */}
+        {/* TAB 1: NFC CHIP GENERATOR */}
         {tab === 'nfc' && (
           <section className="adm-card">
-            <h2>NFC 芯片一键发卡器（发货前用手机 NFC Tools 写入珠子）</h2>
+            <h2>NFC 芯片一键发卡器（NTAG215 写入专属配方与私人命名）</h2>
             <p className="adm-sub">
-              每单发货时，填入买家昵称、手串编号与对应五行款，复制生成的专属 URL 写入 ¥2 的 NTAG215 NFC 珠子。买家收货后手机轻碰手串，即可直接唤醒专属数字护身符空间！
+              发货前将买家定制的配方、手串命名与留给未来的话写入短链接并刷入 NTAG215 NFC 主珠。买家收货轻碰手机即可唤醒同款手串与每日盘珠仪式。
             </p>
             <div className="adm-grid-3">
               <div className="adm-field">
@@ -140,18 +153,54 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
                 <input type="text" value={nfcOwner} onChange={(e) => setNfcOwner(e.target.value)} />
               </div>
               <div className="adm-field">
-                <label>专属手串编号</label>
-                <input type="text" value={nfcSerial} onChange={(e) => setNfcSerial(e.target.value)} />
-              </div>
-              <div className="adm-field">
-                <label>五行矿石 SKU</label>
-                <select value={nfcElem} onChange={(e) => setNfcElem(e.target.value)}>
+                <label>五行主款</label>
+                <select
+                  value={nfcElem}
+                  onChange={(e) => {
+                    const nextEl = e.target.value;
+                    setNfcElem(nextEl);
+                    const s = CRYSTAL_SKUS[nextEl];
+                    const r = (BRACELET_RECIPES[s.skuId] || [])[0];
+                    if (r) setNfcRecipeId(r.id);
+                  }}
+                >
                   {Object.values(CRYSTAL_SKUS).map((s) => (
                     <option key={s.element} value={s.element}>
-                      补「{s.element}」· {s.name} (¥{s.price})
+                      补「{s.element}」· {s.shortName} (¥{s.price})
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="adm-field">
+                <label>交付配方</label>
+                <select value={nfcRecipeId} onChange={(e) => setNfcRecipeId(e.target.value)}>
+                  {activeRecipes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label} (¥{r.price})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="adm-grid-2" style={{ marginTop: 10 }}>
+              <div className="adm-field">
+                <label>手串私人命名</label>
+                <input
+                  type="text"
+                  maxLength={12}
+                  value={nfcCustomName}
+                  onChange={(e) => setNfcCustomName(e.target.value)}
+                />
+              </div>
+              <div className="adm-field">
+                <label>封存寄语</label>
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={nfcWhisper}
+                  onChange={(e) => setNfcWhisper(e.target.value)}
+                />
               </div>
             </div>
 
@@ -165,86 +214,103 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
                 <button
                   type="button"
                   className="adm-btn"
-                  onClick={() => onPreviewNfc({ el: nfcElem, code: nfcSerial, name: nfcOwner })}
+                  onClick={() =>
+                    onPreviewNfc({
+                      el: nfcElem,
+                      recipeId: nfcRecipeId,
+                      name: nfcOwner.trim() || '有缘人',
+                      title: nfcCustomName.trim(),
+                      whisper: nfcWhisper.trim(),
+                      strokes: [],
+                    })
+                  }
                 >
-                  <ExternalLink size={14} /> 预览买家“一碰即达”页面
+                  <ExternalLink size={14} /> 预览买家唤醒仪式页
                 </button>
               </div>
             </div>
           </section>
         )}
 
-        {/* TAB 2: PAID TRAFFIC FUNNEL & LEADS */}
+        {/* TAB 2: CLEAN INTERACTIVE GROWTH FUNNEL */}
         {tab === 'funnel' && (
           <section className="adm-card">
             <div className="adm-head-row">
               <div>
-                <h2>投流试错转化漏斗（实时核算 ROI 核心指标）</h2>
+                <h2>精细化互动增长漏斗（本地调试视图）</h2>
                 <p className="adm-sub">
-                  重点盯 3 个商业生死指标：完测率（目标 &gt;65%）、模拟 NFC 体验点击率（目标 &gt;35%）、下单/留资点击率（目标 &gt;12%）。
+                  已按 Codex 审计拆清每一步独立事件（首次盘珠 → 直觉确认 → 生日揭晓 → 配方 DIY → NFC 封存 → 双生盲选 → 下单留资）。注：当前为浏览器本地统计，正式投流需对接采集接口与店铺订单回传。
                 </p>
               </div>
               <div className="adm-head-btns">
                 <button type="button" className="adm-btn" onClick={exportLeadsJson}>
-                  <Download size={14} /> 导出数据
+                  <Download size={14} /> 导出 JSON
                 </button>
                 <button type="button" className="adm-btn" onClick={onResetTelemetry}>
-                  <RotateCcw size={14} /> 重置漏斗
+                  <RotateCcw size={14} /> 重置
                 </button>
               </div>
             </div>
 
             <div className="funnel-kpis">
               <div className="kpi-box">
-                <span>落地页 UV</span>
-                <strong>{A.views}</strong>
+                <span>落地页访问</span>
+                <strong>{f.landing_view || 0}</strong>
               </div>
               <div className="kpi-box">
-                <span>完成五行诊断</span>
+                <span>首次触摸盘珠</span>
                 <strong>
-                  {A.completes} <em>({pct(A.completes, A.views)})</em>
+                  {f.first_bead_touch || 0} <em>({pct(f.first_bead_touch, f.landing_view)})</em>
                 </strong>
               </div>
               <div className="kpi-box">
-                <span>体验 NFC 模拟/晒图</span>
+                <span>完成双揭晓</span>
                 <strong>
-                  {A.shareClicks} <em>({pct(A.shareClicks, A.completes || A.views)})</em>
+                  {f.match_reveal || 0} <em>({pct(f.match_reveal, f.landing_view)})</em>
                 </strong>
               </div>
-              <div className="kpi-box kpi-gold">
-                <span>点击定制下单</span>
+              <div className="kpi-box">
+                <span>DIY 换珠 / 封存 NFC</span>
                 <strong>
-                  {B.paywallClicks} <em>({pct(B.paywallClicks, A.completes || A.views)})</em>
+                  {(f.design_change || 0)} / {(f.nfc_seal_created || 0)}
                 </strong>
               </div>
+              <div className="kpi-box">
+                <span>双生盲选发起</span>
+                <strong>{f.pair_invite_created || 0}</strong>
+              </div>
               <div className="kpi-box kpi-gold">
-                <span>已留资 / 预约下单</span>
-                <strong>{leads.length}</strong>
+                <span>打开定制 / 已留资</span>
+                <strong>
+                  {f.checkout_open || 0} / {leads.length}
+                </strong>
               </div>
             </div>
 
-            <h3 style={{ marginTop: 18 }}>已捕获的早鸟下单意向 / 留资池（{leads.length}）</h3>
+            <h3 style={{ marginTop: 18 }}>定制意向 / 留资记录（{leads.length}）</h3>
             {leads.length === 0 ? (
-              <p className="adm-sub">暂无留资记录，在落地页点击「立即定制专属 NFC 手串」提交后会自动记录在此。</p>
+              <p className="adm-sub">暂无留资记录，完成定制并提交后将显示在此。</p>
             ) : (
               <div className="leads-table">
                 {leads.map((ld, i) => (
                   <div key={i} className="lead-row">
-                    <b>{ld.skuName}</b>
-                    <span>¥{ld.price} · 手围 {ld.wristSize}</span>
+                    <b>
+                      {ld.type === 'pair' ? `[双生对串] ${ld.summary}` : ld.summary}
+                    </b>
+                    <span>¥{ld.price} · {ld.wristSummary}</span>
                     <span>联系：{ld.contact}</span>
-                    <em>{ld.serialNo}</em>
+                    <em>{ld.customName || '默认命名'}</em>
                   </div>
                 ))}
               </div>
             )}
 
-            <h3 style={{ marginTop: 18 }}>最近实时埋点流（{events.length}）</h3>
+            <h3 style={{ marginTop: 18 }}>最近实时事件流（{events.length}）</h3>
             <ul className="adm-events">
-              {events.slice(0, 12).map((e, i) => (
+              {events.slice(0, 14).map((e, i) => (
                 <li key={i}>
                   <span>{e.ts.slice(11, 19)}</span>
-                  <b>{e.metric}</b>
+                  <b>{e.event}</b>
                   <em>{e.detail}</em>
                 </li>
               ))}
@@ -252,11 +318,11 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
           </section>
         )}
 
-        {/* TAB 3: HIGH-CTR AD SCRIPTS */}
+        {/* TAB 3: AD SCRIPTS */}
         {tab === 'scripts' && (
           <section className="adm-card">
-            <h2>小红书聚光 & 抖音 DOU+ 高性感度投流素材脚本</h2>
-            <p className="adm-sub">专为 19–28 岁年轻女性设计：主打「手腕轻碰手机亮屏」的视觉奇观与东方高定矿石美学。</p>
+            <h2>小红书 & 抖音原生交互投流脚本</h2>
+            <p className="adm-sub">每个交互本身就是一条高完播率广告素材，拍摄时建议配合真实天然矿石上手特写。</p>
             <div className="script-list">
               {AD_SCRIPTS.map((s, idx) => (
                 <div key={idx} className="script-item">
@@ -274,25 +340,25 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
           </section>
         )}
 
-        {/* TAB 4: STORE & API CONFIG */}
+        {/* TAB 4: CONFIG */}
         {tab === 'config' && (
           <section className="adm-card">
-            <h2>店铺跳转承接与大模型 API 配置</h2>
+            <h2>店铺外跳承接与大模型 API 配置</h2>
             <div className="adm-form">
-              <label>小红书店 / 抖店 / 微信小店商品链接（选填，填入后下单按钮可直接外跳成交）</label>
+              <label>小红书店 / 抖店 / 微信小店商品链接（选填，填入后定制按钮支持直接外跳下单）</label>
               <input
                 type="text"
                 value={storeCfg.shopUrl}
                 onChange={(e) => setStoreCfg({ ...storeCfg, shopUrl: e.target.value })}
                 placeholder="https://..."
               />
-              <label>主理人企业微信号（无店铺链接时引导加微锁定定制编号）</label>
+              <label>主理人企业微信号（预约实拍选珠与私域成交）</label>
               <input
                 type="text"
                 value={storeCfg.wechatId}
                 onChange={(e) => setStoreCfg({ ...storeCfg, wechatId: e.target.value })}
               />
-              <label>首发优惠钩子文案</label>
+              <label>定制交付权益说明</label>
               <input
                 type="text"
                 value={storeCfg.couponText}
@@ -301,7 +367,7 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
 
               <hr className="adm-hr" />
 
-              <label>DeepSeek / OpenAI Base URL（用于售后 NFC 守护灵实时对话）</label>
+              <label>DeepSeek / OpenAI Base URL（用于售后 NFC 守护灵对话）</label>
               <input
                 type="text"
                 value={llmCfg.baseUrl}
@@ -332,7 +398,7 @@ export default function AdminConsole({ telemetry, onResetTelemetry, onExit, onPr
                 setTimeout(() => setSavedNotice(false), 1800);
               }}
             >
-              {savedNotice ? '✓ 已保存全部商业配置' : '保存配置'}
+              {savedNotice ? '✓ 已保存配置' : '保存配置'}
             </button>
           </section>
         )}

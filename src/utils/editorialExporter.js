@@ -1,7 +1,15 @@
-// Vogue / 观夏 (To Summer) Magazine Editorial 3:4 Zero-QR Share Card Exporter
+import { renderBraceletScene, renderPairInfinityScene } from './crystalRenderer';
+
+// =========================================================================
+// Unified Vogue / 观夏 (To Summer) Zero-QR 3:4 Editorial Card Exporter
+// Shares the EXACT SAME Canvas 2D mineral engine as the live UI!
+// Supports:
+// 1. Personal DIY Bracelet Card (with custom recipe, lighting, personal name & hand-drawn NFC seal!)
+// 2. Dual Pair ∞ Interlocking Wallpaper Card (with 15 curated duo themes & gift message!)
+// =========================================================================
 
 function wrapText(ctx, text, maxW) {
-  const chars = text.split('');
+  const chars = String(text || '').split('');
   const lines = [];
   let line = '';
   for (let i = 0; i < chars.length; i += 1) {
@@ -17,127 +25,223 @@ function wrapText(ctx, text, maxW) {
   return lines;
 }
 
-export function renderCrystalEditorialCard(diag, pairData = null) {
+function drawSignatureWatermark(ctx, strokes, cx, cy, boxSize) {
+  if (!strokes || strokes.length === 0) return;
+  ctx.save();
+  ctx.translate(cx - boxSize / 2, cy - boxSize / 2);
+  ctx.strokeStyle = 'rgba(232, 206, 158, 0.85)';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  strokes.forEach((pts) => {
+    if (pts.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x * boxSize, pts[0].y * boxSize);
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const xc = ((pts[i].x + pts[i + 1].x) / 2) * boxSize;
+      const yc = ((pts[i].y + pts[i + 1].y) / 2) * boxSize;
+      ctx.quadraticCurveTo(pts[i].x * boxSize, pts[i].y * boxSize, xc, yc);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x * boxSize, last.y * boxSize);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+// 1. Personal Bespoke Bracelet Editorial Card (3:4)
+export function renderPersonalEditorialCard({
+  diag,
+  sku,
+  recipe,
+  lightingId = 'mist',
+  customName = '',
+  signatureStrokes = [],
+  nfcWhisper = '',
+}) {
   const W = 750;
   const H = 1000;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const { sku } = diag;
 
-  // Velvet luxury gradient tinted with the user's matched crystal
+  // Deep velvet luxury background
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, sku.colorDeep);
-  bg.addColorStop(0.55, '#0A090D');
-  bg.addColorStop(1, '#120F14');
+  bg.addColorStop(0.55, '#0C0B0D');
+  bg.addColorStop(1, '#141218');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Soft perfume-campaign spotlight behind bracelet
-  const spot = ctx.createRadialGradient(W / 2, 365, 24, W / 2, 365, 270);
-  spot.addColorStop(0, sku.colorGlow);
-  spot.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = spot;
-  ctx.fillRect(0, 0, W, H);
-
-  // Crisp editorial hairline frame
-  ctx.strokeStyle = 'rgba(232, 206, 158, 0.32)';
+  // Hairline editorial border
+  ctx.strokeStyle = 'rgba(201, 174, 130, 0.26)';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(30, 30, W - 60, H - 60);
+  ctx.strokeRect(32, 32, W - 64, H - 64);
 
   // Masthead
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#E8CE9E';
-  ctx.font = '600 17px Georgia, serif';
+  ctx.fillStyle = '#C9AE82';
+  ctx.font = '600 16px Georgia, serif';
   ctx.fillText('L U M E  ·  灵 屿 矿 石 实 验 室', W / 2, 82);
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-  ctx.font = '600 16px ui-monospace, monospace';
-  ctx.fillText(
-    `${diag.pillars.year} · ${diag.pillars.month} · ${diag.pillars.day}   |   ${diag.serialNo}   |   契合度 ${diag.matchScore}%`,
-    W / 2,
-    118
-  );
-
-  // Draw Luminous Crystal Bracelet Ring right on the Canvas!
-  const cx = W / 2;
-  const cy = 355;
-  const rx = 148;
-  const ry = 128;
-  const count = 14;
-
-  ctx.strokeStyle = 'rgba(255, 242, 214, 0.25)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let i = 0; i < count; i += 1) {
-    const ang = (i / count) * Math.PI * 2 - Math.PI / 2;
-    const x = cx + Math.cos(ang) * rx;
-    const y = cy + Math.sin(ang) * ry;
-    const isNfc = i === 7;
-    const r = isNfc ? 34 : 26;
-
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 2, x, y, r);
-    if (isNfc) {
-      g.addColorStop(0, '#FFF8E2');
-      g.addColorStop(0.5, '#DFB664');
-      g.addColorStop(1, '#5A3B10');
-    } else {
-      g.addColorStop(0, '#FFFFFF');
-      g.addColorStop(0.35, sku.beadColors[i % sku.beadColors.length]);
-      g.addColorStop(1, sku.colorDeep);
-    }
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (isNfc) {
-      ctx.fillStyle = '#FFF8E2';
-      ctx.font = '800 13px sans-serif';
-      ctx.fillText('NFC', x, y + 5);
-    }
+  if (diag?.pillars) {
+    ctx.fillStyle = 'rgba(242, 237, 228, 0.46)';
+    ctx.font = '500 15px ui-monospace, monospace';
+    ctx.fillText(
+      `${diag.pillars.year} · ${diag.pillars.month} · ${diag.pillars.day}   |   ${recipe.label}`,
+      W / 2,
+      116
+    );
   }
 
-  // Center Element Label inside bracelet
-  ctx.fillStyle = sku.colorHex;
-  ctx.font = '700 44px "Songti SC", "STSong", serif';
-  ctx.fillText(`喜补「${sku.element}」`, cx, cy + 12);
+  // Render EXACT user-designed bracelet via unified 2.5D mineral Canvas engine
+  const stageSize = 460;
+  const off = document.createElement('canvas');
+  off.width = stageSize;
+  off.height = stageSize;
+  const octx = off.getContext('2d');
+  renderBraceletScene(octx, stageSize, stageSize, {
+    beads: recipe.layout,
+    rotation: 0,
+    lightingId,
+    focusBottom: false,
+    accentHex: sku.colorHex,
+    centerSub: 'LUME · BESPOKE',
+    centerTitle: `补「${sku.element}」之韵`,
+    clearBg: true,
+  });
+  ctx.drawImage(off, (W - stageSize) / 2, 138);
 
-  // Editorial Product Headline
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 40px "Songti SC", "STSong", serif';
-  ctx.fillText(pairData ? pairData.title : sku.name, W / 2, 576);
+  // Personal Custom Name or Product Title
+  const displayTitle = customName.trim() ? `「${customName.trim()}」` : sku.name;
+  ctx.fillStyle = '#F2EDE4';
+  ctx.font = '700 42px "Songti SC", "STSong", Georgia, serif';
+  ctx.fillText(displayTitle, W / 2, 646);
 
-  ctx.fillStyle = '#E8CE9E';
-  ctx.font = '600 16px Georgia, serif';
-  ctx.fillText(sku.en, W / 2, 612);
+  ctx.fillStyle = '#C9AE82';
+  ctx.font = '600 15px Georgia, serif';
+  ctx.fillText(
+    customName.trim() ? `${sku.shortName} · ${recipe.label} · ${sku.en}` : sku.en,
+    W / 2,
+    684
+  );
 
-  // Poetic Aura Verdict Box
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
-  ctx.fillRect(64, 650, W - 128, 178);
-  ctx.strokeStyle = 'rgba(232, 206, 158, 0.25)';
-  ctx.strokeRect(64, 650, W - 128, 178);
+  // Editorial Story / Intuition Reveal Box
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+  ctx.fillRect(68, 720, W - 136, 152);
+  ctx.strokeStyle = 'rgba(201, 174, 130, 0.22)';
+  ctx.strokeRect(68, 720, W - 136, 152);
 
-  ctx.fillStyle = '#F7EFE2';
+  const storyText = nfcWhisper || diag?.revealHeadline || sku.tagline;
+  ctx.fillStyle = '#EFE8DC';
   ctx.font = '500 22px -apple-system, "PingFang SC", sans-serif';
-  const quote = pairData ? pairData.verdict : sku.auraDesc;
-  const lines = wrapText(ctx, quote, W - 180);
-  lines.slice(0, 4).forEach((ln, i) => {
-    ctx.fillText(ln, W / 2, 704 + i * 36);
+  const lines = wrapText(ctx, storyText, signatureStrokes.length > 0 ? W - 270 : W - 190);
+  const textX = signatureStrokes.length > 0 ? 104 : W / 2;
+  ctx.textAlign = signatureStrokes.length > 0 ? 'left' : 'center';
+  lines.slice(0, 3).forEach((ln, idx) => {
+    ctx.fillText(ln, textX, 774 + idx * 36);
   });
 
-  // Zero-QR Elegant Luxury Footer
-  ctx.fillStyle = 'rgba(232, 206, 158, 0.72)';
-  ctx.font = '600 17px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText('手机一碰手串 · 唤醒你的专属 AI 每日护身符', W / 2, 888);
+  // Hand-drawn golden NFC signature stamp on right side if user created one!
+  if (signatureStrokes.length > 0) {
+    drawSignatureWatermark(ctx, signatureStrokes, W - 138, 796, 94);
+  }
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+  // Zero-QR Minimal Luxury Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(201, 174, 130, 0.65)';
   ctx.font = '500 15px -apple-system, "PingFang SC", sans-serif';
-  ctx.fillText('搜「LUME 灵屿」测出你的本命 NFC 矿石手串', W / 2, 932);
+  ctx.fillText('选一颗心动的，串成自己的 · 内置 NFC 数字护身符', W / 2, 922);
+
+  return canvas.toDataURL('image/png');
+}
+
+// 2. Dual Pair ∞ Interlocking Wallpaper Card (3:4)
+export function renderPairEditorialCard({
+  pairResult,
+  leftBeads,
+  rightBeads,
+  receiverName = '我',
+}) {
+  const W = 750;
+  const H = 1000;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, pairResult.receiverSku.colorDeep);
+  bg.addColorStop(0.5, '#0C0B0D');
+  bg.addColorStop(1, pairResult.senderSku.colorDeep);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(201, 174, 130, 0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(32, 32, W - 64, H - 64);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#C9AE82';
+  ctx.font = '600 16px Georgia, serif';
+  ctx.fillText('L U M E  ·  双 生 盲 选 对 串', W / 2, 86);
+
+  ctx.fillStyle = '#F2EDE4';
+  ctx.font = '600 28px "Songti SC", "STSong", Georgia, serif';
+  ctx.fillText(`${pairResult.fromName}   ×   ${receiverName}`, W / 2, 146);
+
+  // Render exact ∞ interlocking bracelets
+  const offW = 640;
+  const offH = 380;
+  const off = document.createElement('canvas');
+  off.width = offW;
+  off.height = offH;
+  const octx = off.getContext('2d');
+  renderPairInfinityScene(octx, offW, offH, {
+    leftBeads,
+    rightBeads,
+    progress: 1,
+    lightingId: 'moonlight',
+    leftColor: pairResult.receiverSku.colorHex,
+    rightColor: pairResult.senderSku.colorHex,
+    clearBg: true,
+  });
+  ctx.drawImage(off, (W - offW) / 2, 185);
+
+  // Duo Poetic Title
+  ctx.fillStyle = '#F2EDE4';
+  ctx.font = '700 46px "Songti SC", "STSong", Georgia, serif';
+  ctx.fillText(pairResult.theme.title, W / 2, 624);
+
+  ctx.fillStyle = '#C9AE82';
+  ctx.font = '600 15px Georgia, serif';
+  ctx.fillText(
+    `${pairResult.receiverSku.shortName}  ×  ${pairResult.senderSku.shortName}   ·   ${pairResult.theme.en}`,
+    W / 2,
+    664
+  );
+
+  // Relation Verdict + Gift Whisper
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+  ctx.fillRect(68, 704, W - 136, 174);
+  ctx.strokeStyle = 'rgba(201, 174, 130, 0.22)';
+  ctx.strokeRect(68, 704, W - 136, 174);
+
+  ctx.fillStyle = '#C9AE82';
+  ctx.font = '500 18px -apple-system, "PingFang SC", sans-serif';
+  ctx.fillText(`“${pairResult.giftMessage}”`, W / 2, 754);
+
+  ctx.fillStyle = '#EFE8DC';
+  ctx.font = '500 20px -apple-system, "PingFang SC", sans-serif';
+  const lines = wrapText(ctx, pairResult.relationNote, W - 196);
+  lines.slice(0, 2).forEach((ln, i) => {
+    ctx.fillText(ln, W / 2, 808 + i * 34);
+  });
+
+  ctx.fillStyle = 'rgba(201, 174, 130, 0.65)';
+  ctx.font = '500 15px -apple-system, "PingFang SC", sans-serif';
+  ctx.fillText('我替你选了一颗光，你也替我留了一颗光 · LUME 灵屿', W / 2, 926);
 
   return canvas.toDataURL('image/png');
 }
