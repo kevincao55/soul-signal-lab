@@ -1,4 +1,4 @@
-// Realistic Synthesized Bronze Coin Physics Audio + Oriental Temple Harmonics
+// Nintendo / Pop Mart-inspired Tactile Toy & Confetti Sound Engine
 let audioCtx = null;
 let soundEnabled = true;
 
@@ -22,100 +22,101 @@ export function isSoundEnabled() {
   return soundEnabled;
 }
 
-export function playTap() {
+// Cute glossy bubble pop for taps
+export function playPop(pitch = 620) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(680, now);
-  osc.frequency.exponentialRampToValueAtTime(380, now + 0.035);
-  gain.gain.setValueAtTime(0.04, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+  osc.frequency.setValueAtTime(pitch, now);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 1.65, now + 0.065);
+  gain.gain.setValueAtTime(0.065, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.045);
+  osc.stop(now + 0.09);
 }
 
-// Whoosh toss launch sound when flicking coins upward
-export function playTossLaunch() {
+// Blind-box plastic toy rattle inside cardboard box!
+export function playBoxShake() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [0, 0.065, 0.13].forEach((offset, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(340 + i * 140 + Math.random() * 80, now + offset);
+    osc.frequency.exponentialRampToValueAtTime(160, now + offset + 0.045);
+    gain.gain.setValueAtTime(0.075, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.05);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + 0.055);
+  });
+}
+
+// Crisp cardboard zipper tear ticks as finger drags across!
+export function playZipTick(progress01) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(190, now);
-  osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
-  gain.gain.setValueAtTime(0.06, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(520 + progress01 * 720, now);
+  gain.gain.setValueAtTime(0.025, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.17);
+  osc.stop(now + 0.03);
 }
 
-// Authentic metallic bronze coin clink on stone altar (inharmonic metal partials!)
-export function playCoinClink(intensity = 1, pitchOffset = 0) {
+// Jelly squish boing when poking your guardian pet!
+export function playBoing() {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  const vol = Math.max(0.015, Math.min(0.09, intensity * 0.075));
-  // Ancient bronze coin metallic overtone ratios
-  const base = 2480 + pitchOffset * 260;
-  const partials = [
-    { f: base, g: 1.0, d: 0.22 },
-    { f: base * 1.47, g: 0.65, d: 0.16 },
-    { f: base * 2.13, g: 0.42, d: 0.11 },
-    { f: base * 3.04, g: 0.25, d: 0.07 },
-  ];
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(320, now);
+  osc.frequency.exponentialRampToValueAtTime(740, now + 0.09);
+  osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+  gain.gain.setValueAtTime(0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.22);
+}
 
-  partials.forEach((p) => {
+// Sparkly Gacha / Blind-box Unboxing Fanfare (extra sparkle for Secret Rare!)
+export function playUnboxFanfare(isSecret = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = isSecret
+    ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+    : [523.25, 659.25, 783.99, 1046.5];
+
+  notes.forEach((freq, idx) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(p.f, now);
-    gain.gain.setValueAtTime(vol * p.g, now);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + p.d);
+    osc.type = 'triangle';
+    const t0 = now + idx * 0.06;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.001, t0);
+    gain.gain.linearRampToValueAtTime(0.07, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.45);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + p.d + 0.02);
-  });
-}
-
-// Deep bronze gong + pentatonic shimmer when complete 64-Hexagram ignites!
-export function playHexagramIgnite() {
-  const ctx = getCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const gong = ctx.createOscillator();
-  const gongG = ctx.createGain();
-  gong.type = 'sine';
-  gong.frequency.setValueAtTime(130.81, now);
-  gong.frequency.exponentialRampToValueAtTime(65.41, now + 0.9);
-  gongG.gain.setValueAtTime(0.16, now);
-  gongG.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
-  gong.connect(gongG);
-  gongG.connect(ctx.destination);
-  gong.start(now);
-  gong.stop(now + 1.1);
-
-  [261.63, 329.63, 392.0, 523.25, 659.25].forEach((freq, idx) => {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    const t0 = now + idx * 0.055;
-    osc.frequency.setValueAtTime(freq, t0);
-    g.gain.setValueAtTime(0.001, t0);
-    g.gain.linearRampToValueAtTime(0.05, t0 + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.95);
-    osc.connect(g);
-    g.connect(ctx.destination);
     osc.start(t0);
-    osc.stop(t0 + 1.0);
+    osc.stop(t0 + 0.48);
   });
 }

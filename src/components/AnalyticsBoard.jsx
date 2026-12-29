@@ -9,7 +9,7 @@ export default function AnalyticsBoard({ data, onReset }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `oracle-telemetry-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `luckbox-telemetry-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -19,9 +19,9 @@ export default function AnalyticsBoard({ data, onReset }) {
       <div className="ab-head">
         <div>
           <h2>
-            <BarChart3 size={18} /> 观象神谕 · 实时转化漏斗
+            <BarChart3 size={18} /> 欧气盲盒机 · 实时互动与变现漏斗
           </h2>
-          <p>追踪本命起盘、无码壁纸保存、五行合盘裂变及 AI 命理师付费解锁意图。</p>
+          <p>追踪选盒率、撕拉链完拆率、宠物互动频次、闺蜜拍立得裂变及实体谷子/端盒券意向。</p>
         </div>
         <div className="ab-btns">
           <button type="button" className="adm-btn" onClick={exportJson}>
@@ -35,17 +35,17 @@ export default function AnalyticsBoard({ data, onReset }) {
 
       <div className="ab-grid">
         <div className="ab-card">
-          <h3>✦ 本命起盘与传播</h3>
+          <h3>🎁 盲盒拆盒与裂变</h3>
           <div className="ab-row"><span>页面访问</span><strong>{A.views}</strong></div>
-          <div className="ab-row"><span>完成聚能起盘</span><strong>{A.completes}</strong></div>
-          <div className="ab-row"><span>存壁纸 / 发合盘邀请</span><strong>{A.shareClicks}</strong></div>
+          <div className="ab-row"><span>挑盒进入摇盒台</span><strong>{A.starts}</strong></div>
+          <div className="ab-row"><span>撕拉链完成出货</span><strong>{A.completes}</strong></div>
+          <div className="ab-row"><span>生成拍立得 / 邀闺蜜贴贴</span><strong>{A.shareClicks}</strong></div>
         </div>
         <div className="ab-card">
-          <h3>⚡ 五行合盘与 AI 问卦</h3>
-          <div className="ab-row"><span>完成双人五行合盘</span><strong>{B.completes}</strong></div>
-          <div className="ab-row"><span>AI 命理师追问次数</span><strong>{B.aiFollowups}</strong></div>
-          <div className="ab-row"><span>触发深度解锁付费墙</span><strong>{B.paywallClicks}</strong></div>
-          <div className="ab-row"><span>模拟解锁完成</span><strong>{B.unlocked}</strong></div>
+          <h3>💖 宠物留存与付费意向</h3>
+          <div className="ab-row"><span>戳脸 / 互动吸欧气次数</span><strong>{B.aiFollowups}</strong></div>
+          <div className="ab-row"><span>点击实体吧唧 / 端盒券</span><strong>{B.paywallClicks}</strong></div>
+          <div className="ab-row"><span>完成早鸟预约 / 模拟购券</span><strong>{B.unlocked}</strong></div>
         </div>
       </div>
 
@@ -58,7 +58,7 @@ export default function AnalyticsBoard({ data, onReset }) {
             {events.slice(0, 15).map((e, i) => (
               <li key={i}>
                 <span>{e.ts.slice(11, 19)}</span>
-                <b>{e.version === 'A' ? '起盘' : '合盘/问卦'}</b>
+                <b>{e.version === 'A' ? '拆盒' : '互动/变现'}</b>
                 <span>{e.metric}</span>
                 <em>{e.detail}</em>
               </li>

@@ -1,344 +1,318 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
-  RotateCcw,
-  Send,
-  Users,
-  Download,
+  Sparkles,
+  Camera,
+  Gift,
+  ShoppingBag,
   Copy,
   Check,
-  Sparkles,
+  Download,
+  X,
+  ArrowLeft,
   Flame,
   BarChart3,
-  Settings,
-  ArrowLeft,
-  X,
-  Compass,
+  Heart,
+  Eye,
+  Ticket,
 } from 'lucide-react';
-import CoinPhysicsCanvas from './components/CoinPhysicsCanvas';
+import GuardianToyArt from './components/GuardianToyArt';
+import ConfettiBurst from './components/ConfettiBurst';
 import TrafficStudio from './components/TrafficStudio';
 import AnalyticsBoard from './components/AnalyticsBoard';
 import {
-  QUESTION_PRESETS,
-  TRIGRAMS,
-  resolveHexagram,
-  askMasterFollowup,
-  encodeHalfHex,
-  decodeHalfHex,
-} from './utils/ichingEngine';
-import { renderHexTalismanCard } from './utils/talismanExporter';
-import { getLlmConfig, saveLlmConfig } from './utils/aiEngine';
+  GUARDIANS,
+  LIVE_DANMAKU,
+  generateTrayBoxes,
+  getCollection,
+  addToCollection,
+  getTickets,
+  saveTickets,
+  computeBestieSynergy,
+  encodePetShare,
+  decodePetShare,
+} from './utils/luckboxEngine';
+import { renderPolaroidCard } from './utils/polaroidExporter';
 import { getTelemetry, resetTelemetry, trackEvent } from './utils/telemetry';
 import {
   isSoundEnabled,
   setSoundEnabled,
-  playTap,
-  playHexagramIgnite,
-  playCoinClink,
+  playPop,
+  playBoxShake,
+  playZipTick,
+  playBoing,
+  playUnboxFanfare,
 } from './utils/soundFx';
 
-function readInitialUrl() {
+function readUrlParams() {
   const params = new URLSearchParams(window.location.search);
   const isAdmin = params.get('admin') === '1';
-  const invitedHalf = decodeHalfHex(params.get('g')); // { q, n, u: [b0,b1,b2] }
-  return { isAdmin, invitedHalf };
-}
-
-// Smooth live typewriter hook for Master's opening verdict
-function useTypewriter(fullText, active) {
-  const [shown, setShown] = useState('');
-  useEffect(() => {
-    if (!active || !fullText) {
-      setShown('');
-      return undefined;
-    }
-    let idx = 0;
-    setShown('');
-    const timer = setInterval(() => {
-      idx += 2;
-      setShown(fullText.slice(0, idx));
-      if (idx >= fullText.length) clearInterval(timer);
-    }, 26);
-    return () => clearInterval(timer);
-  }, [fullText, active]);
-  return shown;
+  const friendPet = decodePetShare(params.get('pet')); // { id, n }
+  return { isAdmin, friendPet };
 }
 
 export default function App() {
-  const initial = useMemo(() => readInitialUrl(), []);
+  const initial = useMemo(() => readUrlParams(), []);
   const [adminMode, setAdminMode] = useState(initial.isAdmin);
   const [adminTab, setAdminTab] = useState('traffic');
   const [telemetry, setTelemetry] = useState(() => getTelemetry());
-  const [llmCfg, setLlmCfg] = useState(() => getLlmConfig());
-  const [savedCfg, setSavedCfg] = useState(false);
 
-  // Stage: 'altar' (physical 3-toss coin throw) -> 'reading' (live interactive master)
-  const [stage, setStage] = useState('altar');
   const [muted, setMuted] = useState(!isSoundEnabled());
-  const [question, setQuestion] = useState(
-    initial.invitedHalf?.q || QUESTION_PRESETS[0].label.replace(/^[^\s]+\s/, '')
-  );
+  const [stage, setStage] = useState('shelf'); // shelf | unbox | pet
+  const [boxes, setBoxes] = useState(() => generateTrayBoxes());
+  const [selectedBox, setSelectedBox] = useState(null);
+  const [collection, setCollection] = useState(() => getCollection());
+  const [tickets, setTickets] = useState(() => getTickets());
 
-  // Live coin toss progress (3 tosses -> 6 lines, or 3 tosses to complete invited half!)
-  const [tossHistory, setTossHistory] = useState([]); // array of { heads, bits: [bA, bB] or bit }
-  const [whisper, setWhisper] = useState(
-    initial.invitedHalf
-      ? `好友「${initial.invitedHalf.n || 'TA'}」已掷出上卦，轮到你亲手抛掷 3 次补完下半卦`
-      : '心中默念所问之事，向上划动或轻触三枚铜钱起卦'
-  );
-  const [igniting, setIgniting] = useState(false);
+  // Live Danmaku rotation
+  const [danmakuIdx, setDanmakuIdx] = useState(0);
 
-  // Resolved 64-Hexagram & Live Interactive Stream
-  const [hex, setHex] = useState(null);
-  const [chatFeed, setChatFeed] = useState([]);
-  const [usedProbes, setUsedProbes] = useState({});
-  const [activeDayIdx, setActiveDayIdx] = useState(1);
-  const [chatInput, setChatInput] = useState('');
-  const [asking, setAsking] = useState(false);
+  // Stage 2: Shake & Drag-Zipper state
+  const [shaking, setShaking] = useState(false);
+  const [clueShown, setClueShown] = useState(false);
+  const [excludedName, setExcludedName] = useState('');
+  const [zipPct, setZipPct] = useState(0);
+  const zipTrackRef = useRef(null);
+  const lastZipTickRef = useRef(0);
+  const [confettiSignal, setConfettiSignal] = useState(0);
 
-  // Sheets: 'joint' (send upper trigram link) | 'talisman' (zero-QR poster) | 'yesno' (1-coin quick oracle)
+  // Stage 3: Living Interactive Guardian Pet state
+  const [activeGuardian, setActiveGuardian] = useState(null);
+  const [petMood, setPetMood] = useState('idle'); // idle | poked | happy
+  const [luckScore, setLuckScore] = useState(84);
+  const [speechText, setSpeechText] = useState('');
+  const [pokeCount, setPokeCount] = useState(0);
+  const [floatingHearts, setFloatingHearts] = useState([]);
+
+  // Sheets: null | 'polaroid' | 'tickets' | 'merch' | 'gallery'
   const [activeSheet, setActiveSheet] = useState(null);
-  const [talismanUrl, setTalismanUrl] = useState('');
+  const [polaroidUrl, setPolaroidUrl] = useState('');
   const [myNick, setMyNick] = useState('');
   const [copiedId, setCopiedId] = useState('');
-  const [yesNoState, setYesNoState] = useState({ flipping: false, result: null });
+  const [merchOrdered, setMerchOrdered] = useState(false);
 
-  const coinCanvasRef = useRef(null);
-  const chatEndRef = useRef(null);
+  const friendGuardian = useMemo(() => {
+    if (!initial.friendPet?.id) return null;
+    return GUARDIANS.find((g) => g.id === initial.friendPet.id) || null;
+  }, [initial.friendPet]);
 
-  const typedVerdict = useTypewriter(hex ? `「${hex.fullTitle}」：${hex.verdict}` : '', stage === 'reading');
+  const bestieSynergy = useMemo(() => {
+    if (!activeGuardian || !friendGuardian) return null;
+    return computeBestieSynergy(activeGuardian, friendGuardian);
+  }, [activeGuardian, friendGuardian]);
 
   useEffect(() => {
-    const t = trackEvent('A', 'views', initial.invitedHalf ? 'joint_hex_invite' : 'altar_open');
+    const t = trackEvent('A', 'views', friendGuardian ? 'from_bestie_pet' : 'luckbox_open');
     setTelemetry(t);
-  }, []);
+    const timer = setInterval(() => {
+      setDanmakuIdx((i) => (i + 1) % LIVE_DANMAKU.length);
+    }, 3400);
+    return () => clearInterval(timer);
+  }, [friendGuardian]);
 
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
     setSoundEnabled(!next);
-    if (!next) playTap();
+    if (!next) playPop(700);
   };
 
-  // Called the exact millisecond all 3 bronze coins settle on the stone altar!
-  const handleTossComplete = useCallback(
-    ({ heads, coins }) => {
-      setTossHistory((prev) => {
-        if (prev.length >= 3) return prev;
-        const stepNo = prev.length + 1;
-        // Authentic I-Ching line polarity from 3 coins:
-        // 3 heads (9 老阳) -> yang(1), moving; 2 heads (7 少阳) -> yang(1)
-        // 1 head (8 少阴) -> yin(0); 0 heads (6 老阴) -> yin(0), moving
-        const primaryYang = heads >= 2 ? 1 : 0;
-        const secondaryYang = coins[0] !== coins[2] ? (coins[1] ? 1 : 0) : primaryYang;
-        const isMoving = heads === 3 || heads === 0;
-
-        const nextList = [
-          ...prev,
-          { stepNo, heads, primaryYang, secondaryYang, isMoving },
-        ];
-
-        const tStep = trackEvent('A', 'starts', `toss_${stepNo}_heads_${heads}`);
-        setTelemetry(tStep);
-
-        if (stepNo === 1) {
-          setWhisper(
-            isMoving
-              ? `第一掷 · ${heads === 3 ? '三阳开泰（老阳动爻）' : '三阴聚气（老阴动爻）'}！气场极强，继续第二掷`
-              : `第一掷 · ${primaryYang ? '阳爻破晓' : '阴爻静敛'}，心意已显，再抛一次`
-          );
-        } else if (stepNo === 2) {
-          setWhisper(
-            isMoving
-              ? '第二掷 · 暗处动变已现！关键转折就在最后一掷，稳心抛下'
-              : '第二掷 · 中爻落定，乾坤已现大半，最后一掷揭晓全卦'
-          );
-        } else if (stepNo === 3) {
-          // ALL 3 TOSSES DONE -> IGNITE COMPLETE 64-HEXAGRAM!
-          setWhisper('三掷礼成 · 正在聚火成卦...');
-          setIgniting(true);
-
-          let upperBits;
-          let lowerBits;
-          if (initial.invitedHalf?.u?.length === 3) {
-            upperBits = initial.invitedHalf.u;
-            lowerBits = nextList.map((t) => t.primaryYang);
-          } else {
-            lowerBits = [nextList[0].primaryYang, nextList[0].secondaryYang, nextList[1].primaryYang];
-            upperBits = [nextList[1].secondaryYang, nextList[2].primaryYang, nextList[2].secondaryYang];
-          }
-
-          const movingTossIdx = nextList.findIndex((t) => t.isMoving);
-          const movingLineIdx = movingTossIdx >= 0 ? movingTossIdx * 2 : (heads + stepNo) % 6;
-          const resolved = resolveHexagram(upperBits, lowerBits, question, movingLineIdx);
-
-          setTimeout(() => {
-            playHexagramIgnite();
-            setHex(resolved);
-            setUsedProbes({});
-            setChatFeed([]);
-            setStage('reading');
-            setIgniting(false);
-            const tDone = trackEvent('A', 'completes', `hex_${resolved.no}_${resolved.fullTitle}`);
-            setTelemetry(tDone);
-          }, 560);
-        }
-
-        return nextList;
-      });
-    },
-    [initial.invitedHalf, question]
-  );
-
-  // Build live visual lines on altar while tossing
-  const altarLines = useMemo(() => {
-    if (initial.invitedHalf?.u?.length === 3) {
-      // Show friend's Upper Trigram lit + 3 lower slots filling in
-      const lower = [0, 1, 2].map((i) =>
-        tossHistory[i] ? { yang: tossHistory[i].primaryYang === 1, lit: true, moving: tossHistory[i].isMoving } : { lit: false }
-      );
-      const upper = initial.invitedHalf.u.map((b) => ({ yang: b === 1, lit: true, fromFriend: true }));
-      return [...lower, ...upper]; // bottom 0..5 top
+  // Pick a blind box from the 6-box Pop Mart shelf
+  const handlePickBox = (box) => {
+    if (box.opened) return;
+    if (tickets <= 0) {
+      playPop(420);
+      setActiveSheet('tickets');
+      const t = trackEvent('B', 'paywallClicks', 'out_of_tickets');
+      setTelemetry(t);
+      return;
     }
-    const slots = [];
-    for (let i = 0; i < 3; i += 1) {
-      const t = tossHistory[i];
-      if (t) {
-        slots.push({ yang: t.primaryYang === 1, lit: true, moving: t.isMoving });
-        slots.push({ yang: t.secondaryYang === 1, lit: true, moving: false });
-      } else {
-        slots.push({ lit: false });
-        slots.push({ lit: false });
+    playPop(680);
+    setSelectedBox(box);
+    setClueShown(false);
+    setExcludedName('');
+    setZipPct(0);
+    setStage('unbox');
+    const t = trackEvent('A', 'starts', `pick_${box.code}`);
+    setTelemetry(t);
+  };
+
+  // Interactive Shake-to-Guess!
+  const handleShakeBox = () => {
+    if (shaking) return;
+    playBoxShake();
+    setShaking(true);
+    setClueShown(true);
+    setTimeout(() => setShaking(false), 520);
+  };
+
+  // Pop Mart "透视排除卡" (eliminates 1 wrong guardian)
+  const handleUseHintCard = () => {
+    if (!selectedBox || excludedName) return;
+    playPop(820);
+    const others = GUARDIANS.filter((g) => g.id !== selectedBox.guardian.id);
+    const picked = others[Math.floor(Math.random() * others.length)];
+    setExcludedName(picked.name);
+  };
+
+  // Unbox Completion!
+  const completeUnbox = () => {
+    if (!selectedBox) return;
+    const g = selectedBox.guardian;
+    playUnboxFanfare(g.isSecret);
+    setConfettiSignal((n) => n + 1);
+
+    const nextTickets = Math.max(0, tickets - 1);
+    setTickets(nextTickets);
+    saveTickets(nextTickets);
+
+    const nextCol = addToCollection(g.id);
+    setCollection(nextCol);
+
+    setBoxes((prev) =>
+      prev.map((b) => (b.slot === selectedBox.slot ? { ...b, opened: true } : b))
+    );
+
+    setActiveGuardian(g);
+    setLuckScore(g.isSecret ? 99 : 82 + Math.floor(Math.random() * 8));
+    setSpeechText(g.pokeLines[0]);
+    setPetMood('happy');
+    setPokeCount(0);
+    setMerchOrdered(false);
+    setStage('pet');
+
+    setTimeout(() => setPetMood('idle'), 900);
+    const t = trackEvent('A', 'completes', `unbox_${g.id}_${g.rarity}`);
+    setTelemetry(t);
+  };
+
+  // Draggable Zipper Tear Physics!
+  const handleZipPointer = (clientX) => {
+    const track = zipTrackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    setZipPct(pct);
+    if (Math.abs(pct - lastZipTickRef.current) > 10) {
+      lastZipTickRef.current = pct;
+      playZipTick(pct / 100);
+    }
+    if (pct >= 84) {
+      completeUnbox();
+    }
+  };
+
+  const handleQuickZipTap = () => {
+    if (zipPct > 15) return;
+    let p = 0;
+    const iv = setInterval(() => {
+      p += 18;
+      setZipPct(Math.min(100, p));
+      playZipTick(p / 100);
+      if (p >= 90) {
+        clearInterval(iv);
+        completeUnbox();
       }
-    }
-    return slots;
-  }, [tossHistory, initial.invitedHalf]);
-
-  const handleResetAltar = () => {
-    playTap();
-    setStage('altar');
-    setTossHistory([]);
-    setHex(null);
-    setChatFeed([]);
-    setUsedProbes({});
-    setWhisper('心念归零，向上划动或轻触三枚铜钱重新起卦');
+    }, 45);
   };
 
-  // Interactive Mind-Reading Probes!
-  const triggerProbe = (probeId) => {
-    if (!hex || usedProbes[probeId]) return;
-    playTap();
-    setUsedProbes((p) => ({ ...p, [probeId]: true }));
-    const t = trackEvent('B', 'aiFollowups', `probe_${probeId}`);
-    setTelemetry(t);
+  // Interactive Poke / Petting with Q-Elastic Squish + Floating Hearts!
+  const handlePokeGuardian = () => {
+    if (!activeGuardian) return;
+    playBoing();
+    const nextCount = pokeCount + 1;
+    setPokeCount(nextCount);
+    setPetMood('poked');
+    setSpeechText(activeGuardian.pokeLines[nextCount % activeGuardian.pokeLines.length]);
 
-    if (probeId === 'blindspot') {
-      setChatFeed((prev) => [
-        ...prev,
-        { role: 'user', text: '🗡️ 别客气，直接戳穿我最大的盲区' },
-        { role: 'ai', text: hex.probes.blindspot },
-      ]);
-    } else if (probeId === 'timeline') {
-      setChatFeed((prev) => [
-        ...prev,
-        { role: 'user', text: '⏳ 未来 90 天，精确的转折窗口在哪？' },
-        { role: 'timeline', items: hex.probes.timeline90 },
-      ]);
-    } else if (probeId === 'move') {
-      setChatFeed((prev) => [
-        ...prev,
-        { role: 'user', text: '⚡ 给我一句现在就能落地的破局狠招' },
-        { role: 'ai', text: hex.probes.move },
-      ]);
-    }
-
+    const id = Date.now() + Math.random();
+    const emoji = ['💖', '✨', '🍀', '🧋', '⭐'][nextCount % 5];
+    const offsetX = (Math.random() - 0.5) * 110;
+    setFloatingHearts((prev) => [...prev.slice(-6), { id, emoji, offsetX }]);
     setTimeout(() => {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 80);
-  };
+      setFloatingHearts((prev) => prev.filter((h) => h.id !== id));
+    }, 900);
+    setTimeout(() => setPetMood('idle'), 360);
 
-  const handleSendChat = async () => {
-    const q = chatInput.trim();
-    if (!q || asking || !hex) return;
-    playTap();
-    setChatInput('');
-    setChatFeed((prev) => [...prev, { role: 'user', text: q }]);
-    setAsking(true);
-    const t = trackEvent('B', 'aiFollowups', q.slice(0, 18));
+    const t = trackEvent('B', 'aiFollowups', `poke_${activeGuardian.id}`);
     setTelemetry(t);
-
-    const reply = await askMasterFollowup(q, hex);
-    setAsking(false);
-    setChatFeed((prev) => [...prev, { role: 'ai', text: reply }]);
-    setTimeout(() => {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 60);
   };
 
-  // Zeigarnik Viral Relay: "我已掷出上卦，缺你亲手摇 3 次补完下半卦！"
-  const handleCopyJointLink = () => {
-    if (!hex) return;
-    playTap();
+  // Feed Lucky Candy -> Boosts Luck Score up to 99% & Unlocks Halo Crown!
+  const handleFeedCandy = () => {
+    if (!activeGuardian) return;
+    playPop(920);
+    setPetMood('happy');
+    setLuckScore((s) => {
+      const next = Math.min(99, s + 6);
+      if (next >= 99) {
+        playUnboxFanfare(true);
+        setSpeechText('欧气值 99% MAX 啦！已为你戴上今日欧皇光环👑 许个愿吧～');
+      } else {
+        setSpeechText(`嚼嚼嚼🍬 好吃！今日欧气值飙升到 ${next}% 啦～`);
+      }
+      return next;
+    });
+    setTimeout(() => setPetMood('idle'), 650);
+  };
+
+  // Open Y2K Polaroid Sheet
+  const handleOpenPolaroid = () => {
+    if (!activeGuardian) return;
+    playPop(780);
+    const url = renderPolaroidCard({
+      guardian: activeGuardian,
+      luckScore,
+      friendGuardian,
+      friendName: initial.friendPet?.n || '闺蜜',
+      synergy: bestieSynergy,
+    });
+    setPolaroidUrl(url);
+    setActiveSheet('polaroid');
+    const t = trackEvent('A', 'shareClicks', 'open_polaroid');
+    setTelemetry(t);
+  };
+
+  // Copy Bestie Polaroid Link (+1 Free Ticket Reward!)
+  const handleCopyBestieLink = () => {
+    if (!activeGuardian) return;
+    playPop(860);
     const url = new URL(window.location.href);
     url.searchParams.delete('admin');
     url.searchParams.set(
-      'g',
-      encodeHalfHex({
-        q: hex.question,
-        n: myNick.trim() || '你的好友',
-        u: hex.upperBits,
+      'pet',
+      encodePetShare({
+        id: activeGuardian.id,
+        n: myNick.trim() || '你的闺蜜',
       })
     );
-    const text = `我刚起了一卦问「${hex.question}」，上卦【${hex.upperTri.name}】已定，但缺你亲手抛 3 次铜钱补完下半卦才能开结果👇\n${url.toString()}`;
+    const text = `我刚拆出「${activeGuardian.name}（${activeGuardian.rarity}）」！点开拆一只你的本命守护灵，跟我合拍双人欧气拍立得👇\n${url.toString()}`;
     navigator.clipboard?.writeText(text);
-    setCopiedId('joint');
+    setCopiedId('bestie');
+    // Reward +1 free blind-box ticket!
+    const nextT = tickets + 1;
+    setTickets(nextT);
+    saveTickets(nextT);
     setTimeout(() => setCopiedId(''), 2200);
-    const t = trackEvent('A', 'shareClicks', 'copy_half_hex_relay');
+    const t = trackEvent('A', 'shareClicks', 'copy_bestie_polaroid_link');
     setTelemetry(t);
   };
 
-  const handleOpenTalisman = () => {
-    if (!hex) return;
-    playTap();
-    setTalismanUrl(renderHexTalismanCard(hex, Boolean(initial.invitedHalf), initial.invitedHalf?.n));
-    setActiveSheet('talisman');
-    const t = trackEvent('A', 'shareClicks', 'export_talisman');
-    setTelemetry(t);
-  };
-
-  // 1-Coin Instant Yes/No Decider ("决断钱")
-  const handleFlipYesNo = () => {
-    if (yesNoState.flipping) return;
-    playCoinClink(0.95, 0);
-    setYesNoState({ flipping: true, result: null });
-    setTimeout(() => {
-      playCoinClink(0.65, 1);
-      const isYes = Math.random() >= 0.45;
-      setYesNoState({
-        flipping: false,
-        result: isYes
-          ? {
-              side: '阳 · 字面',
-              verdict: '可为 · 放手去做',
-              sub: '阳面朝上，天机顺行。你心里其实早就在等这个“行”字，别再拖延。',
-              isYes: true,
-            }
-          : {
-              side: '阴 · 纹面',
-              verdict: '缓行 · 先守底牌',
-              sub: '阴面朝上，时机未熟。此刻按兵不动、观察 48 小时，反而占尽先机。',
-              isYes: false,
-            },
-      });
-    }, 680);
+  // Reset shelf for new round
+  const handleBackToShelf = () => {
+    playPop(640);
+    if (boxes.every((b) => b.opened)) {
+      setBoxes(generateTrayBoxes());
+    }
+    setStage('shelf');
   };
 
   // ================= ADMIN CONSOLE (?admin=1) =================
   if (adminMode) {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('admin');
-    cleanUrl.searchParams.delete('g');
+    cleanUrl.searchParams.delete('pet');
     return (
       <div className="admin-shell">
         <header className="admin-topbar">
@@ -351,9 +325,9 @@ export default function App() {
                 window.history.replaceState({}, '', cleanUrl.toString());
               }}
             >
-              <ArrowLeft size={14} /> 返回问天机
+              <ArrowLeft size={14} /> 返回欧气盲盒机
             </button>
-            <strong>问天机 · 运营与 DeepSeek API 后台</strong>
+            <strong>LUCKBOX · 00后/10后 盲盒增长与变现后台</strong>
           </div>
           <nav className="admin-nav">
             <button
@@ -361,21 +335,14 @@ export default function App() {
               className={`adm-tab ${adminTab === 'traffic' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('traffic')}
             >
-              <Flame size={14} /> 爆款流量打法
+              <Flame size={14} /> 00后/10后 转化增长策略
             </button>
             <button
               type="button"
               className={`adm-tab ${adminTab === 'stats' ? 'adm-tab-on' : ''}`}
               onClick={() => setAdminTab('stats')}
             >
-              <BarChart3 size={14} /> 数据漏斗
-            </button>
-            <button
-              type="button"
-              className={`adm-tab ${adminTab === 'config' ? 'adm-tab-on' : ''}`}
-              onClick={() => setAdminTab('config')}
-            >
-              <Settings size={14} /> DeepSeek API
+              <BarChart3 size={14} /> 实时转化漏斗
             </button>
           </nav>
         </header>
@@ -384,451 +351,525 @@ export default function App() {
           {adminTab === 'stats' && (
             <AnalyticsBoard data={telemetry} onReset={() => setTelemetry(resetTelemetry())} />
           )}
-          {adminTab === 'config' && (
-            <div className="config-panel">
-              <h3>接入实时大模型 API（可选，支持 DeepSeek / OpenAI）</h3>
-              <p className="cfg-note">
-                内置完整 64 卦周易算法与智能解卦；填入 API Key 后，主理人实时追问将调用真实大模型紧扣你亲手摇出的卦象深度解答。
-              </p>
-              <div className="cfg-form">
-                <label>API Base URL</label>
-                <input
-                  type="text"
-                  value={llmCfg.baseUrl}
-                  onChange={(e) => setLlmCfg({ ...llmCfg, baseUrl: e.target.value })}
-                />
-                <label>Model</label>
-                <input
-                  type="text"
-                  value={llmCfg.model}
-                  onChange={(e) => setLlmCfg({ ...llmCfg, model: e.target.value })}
-                />
-                <label>API Key（仅保存在当前浏览器）</label>
-                <input
-                  type="password"
-                  value={llmCfg.apiKey}
-                  onChange={(e) => setLlmCfg({ ...llmCfg, apiKey: e.target.value })}
-                  placeholder="sk-..."
-                />
-              </div>
-              <button
-                type="button"
-                className="adm-save-btn"
-                onClick={() => {
-                  saveLlmConfig(llmCfg);
-                  setSavedCfg(true);
-                  setTimeout(() => setSavedCfg(false), 1800);
-                }}
-              >
-                {savedCfg ? '✓ 已保存' : '保存配置'}
-              </button>
-            </div>
-          )}
         </main>
       </div>
     );
   }
 
-  // ================= PURE INTERACTIVE C-END STAGE =================
+  // ================= BRIGHT PASTEL POP-MART C-END APP =================
   return (
-    <div className="altar-root">
-      <div className={`ignite-flash ${igniting ? 'flash-on' : ''}`} />
+    <div className="toy-viewport">
+      <ConfettiBurst signal={confettiSignal} />
 
-      <div className="altar-frame">
-        {/* Minimal Floating Header */}
-        <header className="altar-topbar">
-          <div className="altar-brand">
-            <span className="brand-seal">卦</span>
-            <span>问天机</span>
+      <div className="toy-frame">
+        {/* Cute Top Navigation Bar */}
+        <header className="toy-topbar">
+          <div className="toy-logo" onClick={handleBackToShelf}>
+            <span className="logo-pill">✨ LUCKBOX</span>
           </div>
-          <div className="altar-top-actions">
-            {stage === 'reading' && (
-              <button type="button" className="top-pill-btn" onClick={handleResetAltar}>
-                <RotateCcw size={13} /> 重摇一卦
-              </button>
-            )}
+
+          <div className="toy-top-right">
             <button
               type="button"
-              className="top-circle-btn"
-              onClick={toggleSound}
-              aria-label="声音开关"
+              className="ticket-pill"
+              onClick={() => {
+                playPop(700);
+                setActiveSheet('tickets');
+              }}
             >
+              <Ticket size={13} /> <span>×{tickets}</span>
+            </button>
+            <button
+              type="button"
+              className="gallery-pill"
+              onClick={() => {
+                playPop(700);
+                setActiveSheet('gallery');
+              }}
+            >
+              图鉴 {collection.length}/{GUARDIANS.length}
+            </button>
+            <button type="button" className="toy-mute-btn" onClick={toggleSound} aria-label="声音">
               {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
           </div>
         </header>
 
+        {/* Live Scrolling Social Proof Danmaku (Pop Mart FOMO!) */}
+        <div className="danmaku-bar">
+          <span className="danmaku-dot" />
+          <span className="danmaku-text" key={danmakuIdx}>
+            {LIVE_DANMAKU[danmakuIdx]}
+          </span>
+        </div>
+
         {/* ============================================================
-            ACT 1: PHYSICAL BRONZE COIN TOSS ALTAR (0s Direct Play!)
+            STAGE 1: 6-BOX POP MART BLIND-BOX MACHINE SHELF
             ============================================================ */}
-        {stage === 'altar' && (
-          <main className="altar-stage">
-            {/* Invited Joint Hexagram Banner */}
-            {initial.invitedHalf && (
-              <div className="joint-invite-pill">
-                ✦ 「{initial.invitedHalf.n || '好友'}」已掷出上卦【
-                {TRIGRAMS[
-                  (initial.invitedHalf.u[0] ? 1 : 0) +
-                    (initial.invitedHalf.u[1] ? 2 : 0) +
-                    (initial.invitedHalf.u[2] ? 4 : 0)
-                ]?.name || '乾'}
-                】· 请你补完下半卦
+        {stage === 'shelf' && (
+          <main className="shelf-stage">
+            {friendGuardian ? (
+              <div className="bestie-invite-card">
+                <GuardianToyArt id={friendGuardian.id} size={56} />
+                <div>
+                  <div className="bi-title">
+                    💖 {initial.friendPet?.n || '闺蜜'} 拆出了【{friendGuardian.name}】！
+                  </div>
+                  <div className="bi-sub">挑一个盲盒拆出你的守护灵，立刻合拍双人欧气拍立得</div>
+                </div>
+              </div>
+            ) : (
+              <div className="shelf-hero-head">
+                <div className="shelf-badge">2026 限定盲盒季 · 含 1.8% 极光隐藏款</div>
+                <h1>挑一个盲盒，拆出你的本命电子守护灵</h1>
               </div>
             )}
 
-            {/* Question Input + 1-Tap Incense Chips */}
-            <div className="question-dock">
-              <input
-                type="text"
-                className="question-input"
-                maxLength={28}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="输入你此刻最纠结的一个问题..."
-              />
-              <div className="q-chips">
-                {QUESTION_PRESETS.map((p) => {
-                  const clean = p.label.replace(/^[^\s]+\s/, '');
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={question === clean ? 'q-on' : ''}
-                      onClick={() => {
-                        playTap();
-                        setQuestion(clean);
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
+            {/* 2x3 Isometric Tactile Blind Box Grid */}
+            <div className="box-grid">
+              {boxes.map((box) => (
+                <button
+                  key={box.slot}
+                  type="button"
+                  className={`blind-box-tile ${box.opened ? 'box-opened' : ''}`}
+                  style={{ '--box-tint': box.tint }}
+                  onClick={() => handlePickBox(box)}
+                >
+                  {box.opened ? (
+                    <div className="opened-slot-view">
+                      <GuardianToyArt id={box.guardian.id} size={74} />
+                      <span className="opened-name">{box.guardian.name}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="box-3d-cube">
+                        <div className="cube-lid">
+                          <span className="cube-ribbon" />
+                        </div>
+                        <div className="cube-front">
+                          <span className="cube-qmark">?</span>
+                          <span className="cube-tag">LUCK</span>
+                        </div>
+                      </div>
+                      <span className="box-slot-code">{box.code}</span>
+                    </>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Bottom Collector Showcase Preview */}
+            <div className="mini-showcase" onClick={() => setActiveSheet('gallery')}>
+              <div className="ms-left">
+                <strong>本季 3+1 隐藏款图鉴</strong>
+                <span>已点亮 {collection.length}/{GUARDIANS.length} · 集齐解锁隐藏彩蛋</span>
               </div>
-            </div>
-
-            {/* Live Burning 6-Line Hexagram Rack (Builds Line-by-Line!) */}
-            <div className="hex-rack">
-              {[5, 4, 3, 2, 1, 0].map((lineIdx) => {
-                const slot = altarLines[lineIdx];
-                return (
-                  <div
-                    key={lineIdx}
-                    className={`hex-line-row ${slot?.lit ? 'line-lit' : ''} ${
-                      slot?.moving ? 'line-moving' : ''
-                    } ${slot?.fromFriend ? 'line-friend' : ''}`}
+              <div className="ms-avatars">
+                {GUARDIANS.map((g) => (
+                  <span
+                    key={g.id}
+                    className={`ms-av ${collection.includes(g.id) ? 'av-lit' : 'av-locked'}`}
                   >
-                    {!slot?.lit ? (
-                      <span className="line-ghost" />
-                    ) : slot.yang ? (
-                      <span className="line-yang" />
-                    ) : (
-                      <span className="line-yin">
-                        <i />
-                        <i />
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Master's Live Whisper between Coin Throws */}
-            <div className="master-whisper" key={whisper}>
-              {whisper}
-            </div>
-
-            {/* CENTERPIECE: 60fps Physical Square-Hole Bronze Coin Canvas */}
-            <CoinPhysicsCanvas
-              ref={coinCanvasRef}
-              onTossComplete={handleTossComplete}
-              disabled={tossHistory.length >= 3 || igniting}
-              tossCount={tossHistory.length}
-            />
-
-            {/* Tactile Toss Trigger */}
-            <div className="altar-footer">
-              <button
-                type="button"
-                className="toss-trigger-btn"
-                disabled={tossHistory.length >= 3 || igniting}
-                onClick={() => coinCanvasRef.current?.toss()}
-              >
-                <Compass size={17} />
-                {tossHistory.length >= 3
-                  ? '六爻已成 · 正在启卦...'
-                  : `轻触或向上划抛铜钱（第 ${tossHistory.length + 1} / 3 掷）`}
-              </button>
-              <div className="altar-hint">真实《周易》六十四卦物理摇卦 · 开声聆听古钱清鸣</div>
+                    {g.isSecret ? '👑' : g.id === 'cat_boba' ? '🐱' : g.id === 'jelly_star' ? '🪼' : '🐰'}
+                  </span>
+                ))}
+              </div>
             </div>
           </main>
         )}
 
         {/* ============================================================
-            ACT 2: MOLTEN-GOLD HEXAGRAM + LIVE INTERACTIVE MASTER
+            STAGE 2: SHAKE-TO-GUESS + DRAG-ZIPPER TEAR UNBOXING!
             ============================================================ */}
-        {stage === 'reading' && hex && (
-          <main className="reading-stage">
-            {/* Compact Iconic Hexagram Hero Plaque */}
-            <section className="hex-plaque">
-              <div className="plaque-left">
-                <div className="plaque-bars">
-                  {[5, 4, 3, 2, 1, 0].map((i) => {
-                    const ln = hex.lines[i];
-                    return (
-                      <div
-                        key={i}
-                        className={`pbar-row ${ln.moving ? 'pbar-moving' : ''}`}
-                      >
-                        {ln.yang ? (
-                          <span className="pbar-yang" />
-                        ) : (
-                          <span className="pbar-yin">
-                            <i />
-                            <i />
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+        {stage === 'unbox' && selectedBox && (
+          <main className="unbox-stage">
+            <div className="unbox-top-row">
+              <button
+                type="button"
+                className="back-pill"
+                onClick={() => {
+                  playPop(580);
+                  setStage('shelf');
+                }}
+              >
+                <ArrowLeft size={14} /> 换一盒
+              </button>
+              <span className="unbox-code-tag">盲盒 {selectedBox.code} · 未拆封</span>
+            </div>
+
+            {/* Center Giant Shakeable 3D Blind Box */}
+            <div className="big-box-arena">
+              <button
+                type="button"
+                className={`giant-blind-box ${shaking ? 'box-shaking' : ''}`}
+                style={{ '--box-tint': selectedBox.tint }}
+                onClick={handleShakeBox}
+              >
+                <div className="gbox-lid" style={{ transform: `translateY(${-zipPct * 0.28}px) rotate(${-zipPct * 0.08}deg)` }}>
+                  <span className="gbox-zip-strip" />
+                  <span className="gbox-lid-label">TEAR HERE ✂</span>
                 </div>
-                <span className="plaque-tri-sub">
-                  上{hex.upperTri.name}下{hex.lowerTri.name}
+                <div className="gbox-body">
+                  <div className="gbox-sparkle">✦</div>
+                  <div className="gbox-q">?</div>
+                  <div className="gbox-sub">点我摇一摇听手感</div>
+                </div>
+              </button>
+
+              {/* Collector Clue Bubble */}
+              <div className={`clue-bubble ${clueShown ? 'clue-visible' : ''}`}>
+                {clueShown ? (
+                  <>
+                    <strong>🫨 摇盒手感线索：</strong>
+                    <span>{selectedBox.guardian.shakeClue}</span>
+                  </>
+                ) : (
+                  <span>点击盒子「摇一摇」，听听里面藏着哪只守护灵～</span>
+                )}
+              </div>
+
+              {excludedName && (
+                <div className="exclude-pill">
+                  🔍 透视卡已排除：这盒里<b>不是「{excludedName}」</b>！
+                </div>
+              )}
+            </div>
+
+            {/* Shake + X-Ray Hint Actions */}
+            <div className="unbox-mini-tools">
+              <button type="button" className="tool-chip" onClick={handleShakeBox}>
+                🫨 摇盒听手感
+              </button>
+              <button
+                type="button"
+                className={`tool-chip ${excludedName ? 'tool-used' : ''}`}
+                onClick={handleUseHintCard}
+              >
+                <Eye size={14} /> {excludedName ? '已用透视卡' : '免费透视排除1款'}
+              </button>
+            </div>
+
+            {/* REAL DRAGGABLE ZIPPER TEAR SLIDER! */}
+            <div className="zipper-dock">
+              <div
+                ref={zipTrackRef}
+                className="zipper-track"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
+                  handleZipPointer(e.clientX);
+                }}
+                onPointerMove={(e) => {
+                  if (e.buttons > 0 || e.pointerType === 'touch') {
+                    handleZipPointer(e.clientX);
+                  }
+                }}
+                onClick={handleQuickZipTap}
+              >
+                <div className="zipper-torn" style={{ width: `${zipPct}%` }} />
+                <div className="zipper-prompt">
+                  {zipPct > 15 ? '滋啦——正在撕开盲盒！' : '向右滑动拉链撕开盲盒 〉〉〉'}
+                </div>
+                <div
+                  className="zipper-thumb"
+                  style={{ left: `calc(${Math.min(86, zipPct)}% + 4px)` }}
+                >
+                  ✂️
+                </div>
+              </div>
+            </div>
+          </main>
+        )}
+
+        {/* ============================================================
+            STAGE 3: LIVING INTERACTIVE GUARDIAN PET + POLAROID
+            ============================================================ */}
+        {stage === 'pet' && activeGuardian && (
+          <main className="pet-stage">
+            {/* Hero Toy Capsule */}
+            <section
+              className={`pet-capsule ${activeGuardian.isSecret ? 'capsule-secret' : ''}`}
+              style={{ background: activeGuardian.themeBg }}
+            >
+              <div className="capsule-top">
+                <span
+                  className="rarity-chip"
+                  style={{
+                    background: activeGuardian.isSecret ? '#F59E0B' : activeGuardian.accent,
+                  }}
+                >
+                  ✦ {activeGuardian.rarity} · {activeGuardian.rate}
+                </span>
+                <span className="luck-meter-pill">
+                  欧气值 <b>{luckScore}%</b> {luckScore >= 99 ? '👑' : '✨'}
                 </span>
               </div>
 
-              <div className="plaque-mid">
-                <div className="plaque-no">
-                  {initial.invitedHalf
-                    ? `你 × ${initial.invitedHalf.n || 'TA'} 合卦 · 第 ${hex.no} 卦`
-                    : `周易第 ${hex.no} 卦`}
-                </div>
-                <h1 className="plaque-title">{hex.fullTitle}</h1>
-                <div className="plaque-ancient">「{hex.ancient}」</div>
+              {/* Speech Bubble from your Living Pet */}
+              <div className="pet-speech" key={speechText}>
+                {speechText}
               </div>
 
-              <div className="plaque-seal">{hex.rank}</div>
-            </section>
-
-            {/* Live Typewriter Master Opening Stream */}
-            <section className="master-stream">
-              <div className="ms-bubble ms-ai ms-opening">
-                <div className="ms-role">✦ 天机主理人 · 断语</div>
-                <p className="ms-verdict-text">
-                  {typedVerdict}
-                  {typedVerdict.length < (`「${hex.fullTitle}」：${hex.verdict}`).length && (
-                    <span className="type-cursor" />
-                  )}
-                </p>
-              </div>
-
-              {/* 3 Interactive Mind-Reading Probe Cards */}
-              <div className="probe-row">
-                <button
-                  type="button"
-                  className={`probe-btn ${usedProbes.blindspot ? 'probe-used' : ''}`}
-                  onClick={() => triggerProbe('blindspot')}
-                >
-                  🗡️ 戳穿我的盲区
-                </button>
-                <button
-                  type="button"
-                  className={`probe-btn ${usedProbes.timeline ? 'probe-used' : ''}`}
-                  onClick={() => triggerProbe('timeline')}
-                >
-                  ⏳ 90天转折点
-                </button>
-                <button
-                  type="button"
-                  className={`probe-btn ${usedProbes.move ? 'probe-used' : ''}`}
-                  onClick={() => triggerProbe('move')}
-                >
-                  ⚡ 破局狠招
-                </button>
-              </div>
-
-              {/* Dynamic Interactive Chat & 90-Day Pulse Timeline */}
-              {chatFeed.map((item, idx) => {
-                if (item.role === 'timeline') {
-                  const activeNode = item.items[activeDayIdx] || item.items[1];
-                  return (
-                    <div key={idx} className="ms-bubble ms-ai ms-timeline-card">
-                      <div className="ms-role">⏳ 未来 90 天气运脉搏（点击节点探查）</div>
-                      <div className="tl-nodes">
-                        {item.items.map((node, ni) => (
-                          <button
-                            key={ni}
-                            type="button"
-                            className={`tl-node ${activeDayIdx === ni ? 'tl-on' : ''}`}
-                            onClick={() => {
-                              playTap();
-                              setActiveDayIdx(ni);
-                            }}
-                          >
-                            <div className="tl-bar-wrap">
-                              <div className="tl-bar" style={{ height: `${node.energy}%` }} />
-                            </div>
-                            <span>{node.day}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <div className="tl-detail">
-                        <strong>
-                          {activeNode.day} · {activeNode.phase}（势能 {activeNode.energy}）
-                        </strong>
-                        <p>{activeNode.note}</p>
-                      </div>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div
-                    key={idx}
-                    className={`ms-bubble ${item.role === 'user' ? 'ms-user' : 'ms-ai'}`}
+              {/* Tappable Living 3D-Shaded Guardian with Floating Hearts! */}
+              <div className="pet-interactive-zone" onClick={handlePokeGuardian}>
+                <GuardianToyArt
+                  id={activeGuardian.id}
+                  mood={petMood}
+                  crowned={luckScore >= 99}
+                  size={208}
+                />
+                {floatingHearts.map((h) => (
+                  <span
+                    key={h.id}
+                    className="float-heart"
+                    style={{ left: `calc(50% + ${h.offsetX}px)` }}
                   >
-                    {item.text}
-                  </div>
-                );
-              })}
+                    {h.emoji}
+                  </span>
+                ))}
+                <div className="poke-hint">👆 狂戳它的小脸蛋 / 肚子吸欧气</div>
+              </div>
 
-              {asking && <div className="ms-bubble ms-ai">正在结合动爻推演...</div>}
-              <div ref={chatEndRef} />
+              <div className="pet-name-block">
+                <h2>{activeGuardian.name}</h2>
+                <div className="pet-tag-line">{activeGuardian.tag}</div>
+              </div>
+
+              {/* Cute Gen-Z Today's Yi / Ji */}
+              <div className="pet-yiji-row">
+                <div className="py-good">
+                  <b>宜</b> {activeGuardian.yi}
+                </div>
+                <div className="py-bad">
+                  <b>忌</b> {activeGuardian.ji}
+                </div>
+              </div>
+
+              {/* Feed Lucky Candy Button */}
+              <button type="button" className="feed-candy-btn" onClick={handleFeedCandy}>
+                <Heart size={15} />
+                {luckScore >= 99 ? '👑 今日欧气已满格！继续投喂撒花' : '🍬 投喂好运糖（拉满今日欧气光环）'}
+              </button>
             </section>
 
-            {/* Live Follow-Up Input Bar */}
-            <div className="reading-input-bar">
-              <input
-                type="text"
-                placeholder="继续追问主理人（例：我明天该主动吗？）"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-              />
-              <button type="button" onClick={handleSendChat} aria-label="追问">
-                <Send size={15} />
+            {/* Dual Bestie Polaroid Synergy Card (when arrived from ?pet=...) */}
+            {friendGuardian && bestieSynergy && (
+              <div className="dual-polaroid-banner">
+                <div className="dp-toys">
+                  <GuardianToyArt id={activeGuardian.id} size={74} mood="happy" />
+                  <span className="dp-x">💖</span>
+                  <GuardianToyArt id={friendGuardian.id} size={74} mood="happy" />
+                </div>
+                <div className="dp-copy">
+                  <strong>
+                    {bestieSynergy.title} · 欧气 {bestieSynergy.score}%
+                  </strong>
+                  <p>{bestieSynergy.quote}</p>
+                </div>
+              </div>
+            )}
+
+            {/* 3 High-Conversion / Viral Action Buttons */}
+            <div className="pet-dock">
+              <button type="button" className="pbtn pbtn-pink" onClick={handleOpenPolaroid}>
+                <Camera size={15} /> 闺蜜贴贴拍立得
+              </button>
+              <button type="button" className="pbtn pbtn-dark" onClick={handleBackToShelf}>
+                <Gift size={15} /> 再拆一盒 ({tickets})
               </button>
             </div>
 
-            {/* 3 Viral & Utility Action Pills */}
-            <div className="reading-dock">
-              <button
-                type="button"
-                className="rd-btn rd-gold"
-                onClick={() => {
-                  playTap();
-                  setActiveSheet('joint');
-                }}
-              >
-                <Users size={14} /> 让TA补下半卦
-              </button>
-              <button
-                type="button"
-                className="rd-btn"
-                onClick={() => {
-                  playTap();
-                  setYesNoState({ flipping: false, result: null });
-                  setActiveSheet('yesno');
-                }}
-              >
-                <Sparkles size={14} /> 决断钱
-              </button>
-              <button type="button" className="rd-btn" onClick={handleOpenTalisman}>
-                <Download size={14} /> 存卦签
-              </button>
-            </div>
+            {/* Natural Merch / Gu-Zi Conversion Hook (Zero "Superstition" friction!) */}
+            <button
+              type="button"
+              className="merch-strip"
+              onClick={() => {
+                playPop(780);
+                setActiveSheet('merch');
+                const t = trackEvent('B', 'paywallClicks', `merch_${activeGuardian.id}`);
+                setTelemetry(t);
+              }}
+            >
+              <ShoppingBag size={16} />
+              <div className="merch-txt">
+                <strong>把「{activeGuardian.name}」做成实体吧唧 / NFC 挂件</strong>
+                <span>{activeGuardian.merchName} · 内测早鸟 {activeGuardian.merchPrice}</span>
+              </div>
+              <em>想要 →</em>
+            </button>
           </main>
         )}
       </div>
 
-      {/* ================= SHEET 1: ZEIGARNIK JOINT HEXAGRAM ("你掷上卦 · TA 掷下卦") ================= */}
-      {activeSheet === 'joint' && hex && (
-        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="cel-sheet-handle" />
-            <div className="cel-sheet-head">
-              <span>双人同掷合卦 · 邀 TA 补完下半卦</span>
-              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
+      {/* ================= SHEET 1: Y2K POLAROID & +1 TICKET BESTIE SHARE ================= */}
+      {activeSheet === 'polaroid' && activeGuardian && (
+        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="toy-sheet-handle" />
+            <div className="toy-sheet-head">
+              <span>📸 你的无码 Y2K 欧气拍立得</span>
+              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            <p className="sheet-copy">
-              你刚才已掷出上卦【<b>{hex.upperTri.name} · {hex.upperTri.nature}</b>】。把专属链接发给对象/暧昧对象或合伙人，对方点开后会看到你的半个残卦，必须亲手抛掷 3 次铜钱才能合体揭晓你们的完整六十四卦！
-            </p>
-            <div className="syn-relay-row" style={{ marginBottom: 12 }}>
-              <input
-                type="text"
-                maxLength={8}
-                placeholder="你的称呼（选填，显示在邀请页）"
-                value={myNick}
-                onChange={(e) => setMyNick(e.target.value)}
-              />
+            {polaroidUrl && <img src={polaroidUrl} alt="欧气守护灵拍立得" className="polaroid-preview" />}
+
+            <div className="bestie-share-box">
+              <div className="bsb-label">🎁 发给闺蜜/搭子合拍双人拍立得（立刻送你 +1 免费拆盒券！）</div>
+              <div className="bsb-row">
+                <input
+                  type="text"
+                  maxLength={8}
+                  placeholder="填你的昵称（选填）"
+                  value={myNick}
+                  onChange={(e) => setMyNick(e.target.value)}
+                />
+                <button type="button" onClick={handleCopyBestieLink}>
+                  {copiedId === 'bestie' ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedId === 'bestie' ? '已复制 +1券' : '邀闺蜜贴贴'}
+                </button>
+              </div>
             </div>
-            <button type="button" className="syn-calc-btn" onClick={handleCopyJointLink}>
-              {copiedId === 'joint' ? <Check size={15} /> : <Copy size={15} />}
-              {copiedId === 'joint' ? '已复制残卦邀请链，快甩给 TA！' : '复制专属链接 · 让 TA 补完下半卦'}
-            </button>
+
+            {polaroidUrl && (
+              <a
+                href={polaroidUrl}
+                download={`欧气守护灵-${activeGuardian.name}.png`}
+                className="sheet-pink-btn"
+                style={{ textDecoration: 'none' }}
+              >
+                <Download size={15} /> 保存高清拍立得（无二维码）
+              </a>
+            )}
           </div>
         </div>
       )}
 
-      {/* ================= SHEET 2: 1-COIN INSTANT YES/NO DECIDER ================= */}
-      {activeSheet === 'yesno' && (
-        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="cel-sheet-handle" />
-            <div className="cel-sheet-head">
-              <span>一枚决断钱 · 纠结二选一时抛它</span>
-              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
+      {/* ================= SHEET 2: TICKETS / END-BOX PAYWALL ================= */}
+      {activeSheet === 'tickets' && (
+        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="toy-sheet-handle" />
+            <div className="toy-sheet-head">
+              <span>🎟️ 领取拆盒券 · 冲刺 1.8% 隐藏款</span>
+              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            <div className="yesno-stage">
+            <p className="toy-sheet-desc">
+              当前剩余 <b>{tickets}</b> 张拆盒券。集齐 4 只图鉴（含隐藏款「欧皇极光龙猫」）即可解锁全套拍立得相框！
+            </p>
+            <div className="ticket-options">
               <button
                 type="button"
-                className={`big-decider-coin ${yesNoState.flipping ? 'coin-spin' : ''} ${
-                  yesNoState.result ? (yesNoState.result.isYes ? 'coin-yang' : 'coin-yin') : ''
-                }`}
-                onClick={handleFlipYesNo}
+                className="sheet-pink-btn"
+                onClick={() => {
+                  playUnboxFanfare(false);
+                  const next = tickets + 3;
+                  setTickets(next);
+                  saveTickets(next);
+                  setBoxes(generateTrayBoxes());
+                  setActiveSheet(null);
+                  const t = trackEvent('B', 'unlocked', 'mock_6.9_3tickets');
+                  setTelemetry(t);
+                }}
               >
-                <span className="coin-hole" />
-                <em>{yesNoState.flipping ? '...' : yesNoState.result ? (yesNoState.result.isYes ? '阳' : '阴') : '抛'}</em>
+                <Sparkles size={15} /> 模拟 ¥6.9 买 3 连抽盲盒券（内测免费领）
               </button>
-              {yesNoState.result ? (
-                <div className="yesno-res">
-                  <div className="yn-side">{yesNoState.result.side}</div>
-                  <h3>{yesNoState.result.verdict}</h3>
-                  <p>{yesNoState.result.sub}</p>
-                </div>
-              ) : (
-                <p className="sheet-copy" style={{ textAlign: 'center', margin: '14px 0 0' }}>
-                  心中默念一个“做或不做”的决定，轻触铜钱一掷定音
-                </p>
-              )}
+              <button
+                type="button"
+                className="sheet-outline-btn"
+                onClick={() => {
+                  playPop(820);
+                  const next = tickets + 1;
+                  setTickets(next);
+                  saveTickets(next);
+                  setActiveSheet(null);
+                }}
+              >
+                <Copy size={14} /> 转发给闺蜜 · 免费领 1 张拆盒券
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= SHEET 3: ZERO-QR TALISMAN CARD ================= */}
-      {activeSheet === 'talisman' && talismanUrl && (
-        <div className="cel-sheet-backdrop" onClick={() => setActiveSheet(null)}>
-          <div className="cel-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="cel-sheet-handle" />
-            <div className="cel-sheet-head">
-              <span>无码鎏金卦签（小红书 / 朋友圈直发）</span>
-              <button type="button" className="cel-x" onClick={() => setActiveSheet(null)}>
+      {/* ================= SHEET 3: PHYSICAL MERCH / GU-ZI INTENT ================= */}
+      {activeSheet === 'merch' && activeGuardian && (
+        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="toy-sheet-handle" />
+            <div className="toy-sheet-head">
+              <span>🛍️ 定制你的实体好运谷子</span>
+              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
                 <X size={15} />
               </button>
             </div>
-            <img src={talismanUrl} alt="问天机鎏金卦签" className="cel-wallpaper-img" />
-            <a
-              href={talismanUrl}
-              download={`问天机-${hex?.fullTitle || '卦签'}.png`}
-              className="syn-calc-btn"
-              style={{ textDecoration: 'none' }}
-            >
-              <Download size={15} /> 保存高清鎏金卦签
-            </a>
+            <div className="merch-preview-box">
+              <GuardianToyArt id={activeGuardian.id} size={110} mood="happy" />
+              <div>
+                <strong>{activeGuardian.merchName}</strong>
+                <p>内置 NFC 芯片：手机一碰直接唤醒你的「{activeGuardian.name}」领今日欧气 Buff，挂痛包/钥匙扣超绝！</p>
+                <div className="merch-price-tag">{activeGuardian.merchPrice} 包邮（限量预售）</div>
+              </div>
+            </div>
+            {merchOrdered ? (
+              <div className="merch-ok-banner">✓ 已登记你的早鸟意向（内测阶段暂不扣费，正式开售优先通知）</div>
+            ) : (
+              <button
+                type="button"
+                className="sheet-pink-btn"
+                onClick={() => {
+                  playUnboxFanfare(false);
+                  setMerchOrdered(true);
+                  const t = trackEvent('B', 'unlocked', `merch_intent_${activeGuardian.id}`);
+                  setTelemetry(t);
+                }}
+              >
+                <ShoppingBag size={15} /> 锁定早鸟名额（{activeGuardian.merchPrice} 意向预约）
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= SHEET 4: COLLECTOR DISPLAY GALLERY ================= */}
+      {activeSheet === 'gallery' && (
+        <div className="toy-sheet-backdrop" onClick={() => setActiveSheet(null)}>
+          <div className="toy-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="toy-sheet-handle" />
+            <div className="toy-sheet-head">
+              <span>✨ 本季盲盒图鉴柜（{collection.length}/{GUARDIANS.length}）</span>
+              <button type="button" className="toy-x" onClick={() => setActiveSheet(null)}>
+                <X size={15} />
+              </button>
+            </div>
+            <div className="gallery-grid">
+              {GUARDIANS.map((g) => {
+                const owned = collection.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`gal-card ${owned ? 'gal-owned' : 'gal-locked'}`}
+                    onClick={() => {
+                      if (owned) {
+                        playPop(760);
+                        setActiveGuardian(g);
+                        setSpeechText(g.pokeLines[0]);
+                        setStage('pet');
+                        setActiveSheet(null);
+                      }
+                    }}
+                  >
+                    <div className="gal-toy-wrap">
+                      <GuardianToyArt id={g.id} size={96} />
+                    </div>
+                    <span className="gal-rarity">{g.rarity}</span>
+                    <strong>{owned ? g.name : g.isSecret ? '??? 隐藏款' : '未拆出'}</strong>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
